@@ -1,0 +1,50 @@
+# Maps loop roadmap features (FEAT-xxx) and epics to .spec/features/ folders.
+# Used by loop_plan.py, loop_verify.py, and scripts/spec_validate.py.
+
+epics:
+  EPIC-001:
+    spec: orchestrator-intelligence
+  EPIC-002:
+    spec: autonomous-ops
+  EPIC-003:
+    spec: autonomous-ops
+  EPIC-004:
+    spec: trader-strategies
+  EPIC-005:
+    spec: autonomous-ops
+
+features:
+  FEAT-001:
+    spec: autonomous-ops
+  FEAT-002:
+    spec: orchestrator-intelligence
+  FEAT-003:
+    spec: orchestrator-intelligence
+  FEAT-004:
+    spec: backtest-evaluation
+  FEAT-005:
+    spec: phoenix-engine
+  FEAT-012:
+    spec: trader-strategies
+  FEAT-013:
+    spec: trader-strategies
+  FEAT-014:
+    spec: trader-strategies
+  FEAT-015:
+    spec: trader-strategies
+  FEAT-016:
+    spec: trader-strategies
+  FEAT-017:
+    spec: trader-strategies
+  FEAT-018:
+    spec: technical-fusion
+  FEAT-019:
+    spec: backtest-evaluation
+  FEAT-020:
+    spec: autonomous-ops
+  FEAT-021:
+    spec: autonomous-ops
+  FEAT-022:
+    spec: backtest-evaluation
+
+default_spec: autonomous-ops

@@ -254,5 +254,6 @@ export function findLatestMasterPilot(root: string): { path: string; rel: string
   }
   walk(runs, "");
   if (!best) return null;
-  return { path: best.path, rel: best.rel };
+  const latest = best as { path: string; rel: string; mtime: number };
+  return { path: latest.path, rel: latest.rel };
 }

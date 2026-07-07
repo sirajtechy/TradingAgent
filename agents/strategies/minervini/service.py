@@ -31,15 +31,17 @@ def analyze(ctx: StrategyContext) -> StrategySignal:
         phoenix.get("signal") == "WATCH"
         and phoenix.get("phoenix_entry_mode") == "recovery_upgrade"
     )
+    elder_impulse = phoenix.get("elder_impulse") or {}
+    weekly_impulse_ok = elder_impulse.get("weekly_impulse") == "GREEN"
 
     disqualifiers: List[str] = []
     if not template.get("checks", {}).get("stage_2_confirmed", False):
         stage = (phoenix.get("stage") or {}).get("stage")
-        if stage and stage != 2 and not recovery_watch:
+        if stage and stage != 2 and not recovery_watch and not weekly_impulse_ok:
             disqualifiers.append(f"Not Stage 2 (stage={stage}).")
     if chase.get("invalid_if_chasing"):
         disqualifiers.append("Chasing: price extended above pivot threshold.")
-    min_trend_pass = 5 if recovery_watch else 6
+    min_trend_pass = 5 if (recovery_watch or weekly_impulse_ok) else 6
     if template.get("pass_count", 0) < min_trend_pass:
         disqualifiers.append(f"Trend template weak ({template.get('pass_count')}/10).")
 

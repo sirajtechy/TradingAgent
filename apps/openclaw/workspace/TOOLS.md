@@ -1,8 +1,29 @@
 # Tools — MyTradingSpace orchestrator
 
-## Primary command (phoenix-fa)
+## Exec rules (gateway / mobile)
 
-Run from repo root. Replace `ABS_PATH` with your `MyTradingSpace` directory.
+OpenClaw `exec` cwd is often **not** repo root. **Always** use absolute-path wrappers:
+
+| Task | Command |
+|------|---------|
+| Analyze ticker | `ABS_PATH/bin/mts analyze --ticker TICKER --date YYYY-MM-DD --fusion phoenix-fa` |
+| Buy brief / chief | `ABS_PATH/openclaw/scripts/buy_brief.sh …` |
+| Ops loop | `ABS_PATH/openclaw/scripts/ops_loop.sh …` |
+| Legacy analyze wrapper | `ABS_PATH/openclaw/scripts/orchestrator_analyze.sh …` |
+
+Do **not** run bare `python3`, `python -m pipelines`, or `./bin/mts` without `ABS_PATH`.
+
+## Ops loop (phone)
+
+```bash
+ABS_PATH/openclaw/scripts/ops_loop.sh status
+ABS_PATH/openclaw/scripts/ops_loop.sh run
+ABS_PATH/openclaw/scripts/ops_loop.sh log
+```
+
+Schedule on Mac: `ABS_PATH/scripts/install_ops_loop_schedule.sh` (Mon–Fri 02:00).
+
+## Primary command (phoenix-fa)
 
 ```bash
 ABS_PATH/openclaw/scripts/orchestrator_analyze.sh \
@@ -14,8 +35,7 @@ ABS_PATH/openclaw/scripts/orchestrator_analyze.sh \
 Or:
 
 ```bash
-cd ABS_PATH && .venv/bin/python openclaw/scripts/orchestrator_analyze.py \
-  --ticker TICKER --date YYYY-MM-DD --fusion phoenix-fa
+ABS_PATH/bin/mts analyze --ticker TICKER --date YYYY-MM-DD --fusion phoenix-fa
 ```
 
 Stdout is **JSON only**. Do not parse human log lines.
@@ -27,9 +47,12 @@ Required for live data (set in `~/.openclaw/.env` or shell):
 - `POLYGON_API_KEY` — Phoenix / technical OHLCV
 - `FMP_API_KEY` — if using `--fund-data-source fmp` (default wrapper uses `yfinance`)
 
-Optional:
+Gateway daemon also needs:
 
-- `MYTRADING_PYTHON` — path to venv python if not `ABS_PATH/.venv/bin/python`
+- `MYTRADING_PYTHON` — `ABS_PATH/.venv/bin/python`
+- `PYTHONPATH` — `ABS_PATH` (repo root; set by setup script)
+
+Install deps once: `cd ABS_PATH && .venv/bin/pip install -e .`
 
 ## Fusion modes (`--fusion`)
 

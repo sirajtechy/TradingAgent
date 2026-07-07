@@ -18,7 +18,10 @@ from .fusion import (
     derive_technical_signal,
 )
 from .models import TechnicalResult
+from agents.strategies.elder.impulse import compute_elder_impulse_from_snapshot
+from .entry_pathways import apply_entry_pathways
 from .recovery_upgrade import maybe_upgrade_phoenix
+from .supplemental_patterns import attach_supplemental_patterns
 from .trade_enrichment import enrich_phoenix_for_export
 
 logger = logging.getLogger(__name__)
@@ -76,7 +79,13 @@ def analyze_technical(
     # AVOID → WATCH so downstream strategies have a real signal to work with.
     # Phoenix internals are unchanged; this runs as a post-processing adapter.
     phoenix_result = maybe_upgrade_phoenix(phoenix_result, snapshot, spy_snapshot)
-    phoenix_result = enrich_phoenix_for_export(phoenix_result, snapshot)
+    if snapshot is not None and getattr(snapshot, "bars", None):
+        impulse = compute_elder_impulse_from_snapshot(snapshot, spy_snapshot)
+        if impulse:
+            phoenix_result["elder_impulse"] = impulse
+    if snapshot is not None and getattr(snapshot, "as_of_price", None) is not None:
+        phoenix_result = enrich_phoenix_for_export(phoenix_result, snapshot)
+    phoenix_result = attach_supplemental_patterns(phoenix_result, snapshot, spy_snapshot)
 
     try:
         strategy_out = analyze_strategies(
@@ -96,6 +105,13 @@ def analyze_technical(
 
     layers = strategy_out.get("layers") or {}
     warnings.extend(strategy_out.get("warnings") or [])
+
+    phoenix_result = apply_entry_pathways(
+        phoenix_result,
+        layers,
+        snapshot=snapshot,
+        spy_snapshot=spy_snapshot,
+    )
 
     fusion = build_technical_fusion(phoenix_result, layers)
     signal = derive_technical_signal(phoenix_result, fusion)

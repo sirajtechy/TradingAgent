@@ -369,6 +369,7 @@ def _run_period(
             phoenix_result or {},
             _fusion_obj,
             profile=backtest_signal_profile,
+            layers=layers_pre,
         )
         signal = technical_signal
 
@@ -384,11 +385,21 @@ def _run_period(
     # negatives whenever the broad tape rebounds. Two cases count as bullish:
     #   - BUY  (standard trend continuation)
     #   - WATCH with phoenix_entry_mode == "recovery_upgrade" (Phase 2 reversal)
+    #   - WATCH with phoenix_entry_mode == "weekly_impulse" (Elder weekly GREEN)
     # Live fusion path (technical_only=False) keeps the original mapping.
     if technical_only:
         raw_phoenix = str((phoenix_result or {}).get("signal") or "").upper()
         entry_mode = str((phoenix_result or {}).get("phoenix_entry_mode") or "standard")
-        if raw_phoenix == "BUY" or (raw_phoenix == "WATCH" and entry_mode == "recovery_upgrade"):
+        if raw_phoenix == "BUY" or (
+            raw_phoenix == "WATCH"
+            and entry_mode in (
+                "recovery_upgrade",
+                "weekly_impulse",
+                "darvas_breakout",
+                "pocket_pivot",
+                "buyable_gap_up",
+            )
+        ):
             phoenix_signal = "bullish"
         else:
             phoenix_signal = "neutral"

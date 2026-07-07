@@ -90,15 +90,30 @@ openclaw agent --message "Analyze AAPL as of 2026-05-14 with phoenix-fa"
 | `workspace/AGENTS.md`, `TOOLS.md` | Agent instructions |
 | `workspace/skills/*/SKILL.md` | OpenClaw skills |
 
-## Skills
+## Desk agents (four OpenClaw personas)
 
-| Skill | When |
-|-------|------|
-| `trading-orchestrator` | Default — phoenix-fa fusion |
-| `daily-unified-pilot` | All-sector master pilot + BUY excel |
-| `sector-pilot` | Single-sector backtest (e.g. Energy) |
-| `phoenix-only` | Debug Phoenix alone |
-| `fundamental-only` | Debug Fundamental alone |
+See **`openclaw/DESK-STRUCTURE.md`** for the full map.
+
+| OpenClaw ID | Name | Skills folder |
+|-------------|------|---------------|
+| `chief-of-staff` | Chief of Staff (default) | `openclaw/workspace/skills/` |
+| `technical-desk` | Technical Desk | `openclaw/workspaces/technical-desk/skills/` |
+| `fundamental-desk` | Fundamental Desk | `openclaw/workspaces/fundamental-desk/skills/` |
+| `context-desk` | Context Desk | `openclaw/workspaces/context-desk/skills/` |
+
+Apply config: `bash scripts/setup_openclaw_trading_agents.sh`
+
+## Skills (by desk)
+
+**Chief:** `trading-orchestrator`, `buy-brief`, `chief-summary`, `ops-loop`, `daily-unified-pilot`, `sector-pilot`
+
+**Dashboard:** Research Lab → [Chief of Staff](/research/chief) — `/research/chief?date=YYYY-MM-DD`
+
+**Technical:** `phoenix-only`, `technical-only`
+
+**Fundamental:** `fundamental-only`
+
+**Context:** `full-intelligence`, `intelligence-context`, `registry-agent`
 
 Agnostic CLI (same backends): `python -m pipelines analyze|sector|unified|daily` from repo root.
 
@@ -157,14 +172,28 @@ chmod +x openclaw/scripts/*.sh
 openclaw gateway
 ```
 
-### Phone usage
+### Phone usage (Tailscale — away from home)
+
+1. Install [Tailscale](https://tailscale.com/download) on **Mac** and **iPhone** (same account).
+2. On Mac:
+   ```bash
+   ./scripts/setup_openclaw_tailscale.sh
+   ```
+3. On iPhone OpenClaw app → **Settings → Gateway → Manual Host** → Mac Tailscale IP, port **18789**.
+4. On Mac approve pairing: `openclaw devices list` → `openclaw devices approve <id>`
+
+See [OpenClaw iOS docs](https://docs.openclaw.ai/platforms/ios).
 
 | Action | How |
 |--------|-----|
-| Chat: analyze one ticker | Telegram → "Analyze AAPL as of today phoenix-fa" |
+| Chat: analyze one ticker | WhatsApp / mobile → "Analyze AAPL as of today phoenix-fa" |
 | Chat: run today's full pilot | "Run today's sector backtest" / `daily-unified-pilot` |
+| **Ops loop status** | **"Ops loop status"** / `ops-loop` skill |
+| **Run ops loop now** | **"Run ops loop"** (~10 min) |
+| **Last nightly log** | **"Last ops log"** |
 | Auto pre-market | LaunchAgent at 06:30 → Telegram summary when done |
-| Dashboard | Tailscale → `http://<host>:3055` (if `npm run start` is running) |
+| Auto off-market | `com.mts.ops-loop` Mon–Fri 02:00 local |
+| Dashboard | Tailscale → `http://<host>:3055` (if dashboard running) |
 
 ---
 

@@ -10,6 +10,8 @@ from core.evaluation.confusion import build_confusion_payload, confusion_from_ro
 TECHNICAL_AGENT_SPECS: Tuple[Tuple[str, str, str], ...] = (
     ("technical", "technical_signal", "signal_correct_technical"),
     ("phoenix", "phoenix_signal", "signal_correct_phoenix"),
+    ("elder", "elder_signal", "signal_correct_elder"),
+    ("stine", "stine_signal", "signal_correct_stine"),
     ("minervini", "minervini_signal", "signal_correct_minervini"),
     ("moglen", "moglen_signal", "signal_correct_moglen"),
     ("breitstein", "breitstein_signal", "signal_correct_breitstein"),
@@ -127,7 +129,7 @@ def print_technical_matrix_summary(payload: Dict[str, Any]) -> None:
     print("=" * 72)
     print("TECHNICAL CONFUSION MATRIX (Phoenix + strategies — no FA/intelligence)")
     print("=" * 72)
-    order = ["technical", "phoenix", "minervini", "moglen", "breitstein", "mcintosh"]
+    order = ["technical", "phoenix", "elder", "stine", "minervini", "moglen", "breitstein", "mcintosh"]
     for aid in order:
         if aid in by_agent:
             print(format_tp_matrix_line(aid, by_agent[aid]))

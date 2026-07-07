@@ -17,6 +17,8 @@ except ImportError:
 # MyTradingSpace root (parent of scripts/)
 ROOT = Path(__file__).resolve().parent.parent
 LOOP_DIR = ROOT / ".loop"
+SPEC_DIR = ROOT / ".spec"
+FEATURE_MAP_PATH = SPEC_DIR / "feature-map.yaml"
 ROADMAP_PATH = LOOP_DIR / "roadmap.yaml"
 QUEUE_PATH = LOOP_DIR / "state" / "queue.json"
 FEATURE_JOURNAL = LOOP_DIR / "state" / "feature-journal.md"
@@ -188,3 +190,70 @@ def run_pytest(root: Path, extra_args: Optional[List[str]] = None) -> subprocess
     if extra_args:
         cmd.extend(extra_args)
     return subprocess.run(cmd, cwd=root, capture_output=True, text=True)
+
+
+def load_feature_map() -> Dict[str, Any]:
+    """Load .spec/feature-map.yaml (FEAT/epic → spec folder name)."""
+    if not FEATURE_MAP_PATH.is_file():
+        return {"features": {}, "epics": {}, "default_spec": "autonomous-ops"}
+    text = FEATURE_MAP_PATH.read_text(encoding="utf-8")
+    if yaml is not None:
+        data = yaml.safe_load(text) or {}
+        return {
+            "features": data.get("features") or {},
+            "epics": data.get("epics") or {},
+            "default_spec": data.get("default_spec") or "autonomous-ops",
+        }
+    return {"features": {}, "epics": {}, "default_spec": "autonomous-ops"}
+
+
+def get_spec_folder_for_feature(feature_id: str, feature: Optional[Dict[str, Any]] = None) -> str:
+    """Resolve spec folder name for a FEAT-xxx (uses feature-map, then epic, then default)."""
+    fmap = load_feature_map()
+    features_map = fmap.get("features") or {}
+    epics_map = fmap.get("epics") or {}
+    default = str(fmap.get("default_spec") or "autonomous-ops")
+
+    entry = features_map.get(feature_id)
+    if isinstance(entry, dict) and entry.get("spec"):
+        return str(entry["spec"])
+    if isinstance(entry, str):
+        return entry
+
+    feat = feature or get_feature_by_id(feature_id)
+    if feat:
+        epic_id = str(feat.get("epic") or "")
+        epic_entry = epics_map.get(epic_id)
+        if isinstance(epic_entry, dict) and epic_entry.get("spec"):
+            return str(epic_entry["spec"])
+        if isinstance(epic_entry, str):
+            return epic_entry
+
+    return default
+
+
+def get_spec_dir_for_feature(feature_id: str, feature: Optional[Dict[str, Any]] = None) -> Path:
+    """Absolute path to .spec/features/<folder>/ for a roadmap feature."""
+    folder = get_spec_folder_for_feature(feature_id, feature)
+    return SPEC_DIR / "features" / folder
+
+
+def validate_spec_triplet(spec_dir: Path) -> Dict[str, Any]:
+    """Check requirement.md, design.md, task.md exist under a spec feature dir."""
+    required = ("requirement.md", "design.md", "task.md")
+    missing = [name for name in required if not (spec_dir / name).is_file()]
+    return {
+        "ok": len(missing) == 0,
+        "spec_dir": str(spec_dir.relative_to(ROOT)) if spec_dir.is_relative_to(ROOT) else str(spec_dir),
+        "missing": missing,
+    }
+
+
+def run_spec_validate(root: Path) -> subprocess.CompletedProcess:
+    script = root / "scripts" / "spec_validate.py"
+    return subprocess.run(
+        ["python3", str(script)],
+        cwd=root,
+        capture_output=True,
+        text=True,
+    )

@@ -16,9 +16,8 @@ from loop_common import (  # noqa: E402
     PLANS_DIR,
     append_journal,
     get_feature_by_id,
-    load_queue,
+    get_spec_dir_for_feature,
     render_template,
-    utc_now_iso,
     FEATURE_JOURNAL,
 )
 
@@ -43,11 +42,24 @@ def run_plan(feature_id: str, *, dry_run: bool = False) -> dict:
         criteria_lines or "- (none defined)",
     )
 
+    spec_dir = get_spec_dir_for_feature(feature_id, feat)
+    spec_rel = spec_dir.relative_to(ROOT)
+    spec_block = (
+        f"\n## 0. Spec-driven development (STD)\n\n"
+        f"| Artifact | Path |\n|----------|------|\n"
+        f"| Requirements | `{spec_rel / 'requirement.md'}` |\n"
+        f"| Design | `{spec_rel / 'design.md'}` |\n"
+        f"| Tasks | `{spec_rel / 'task.md'}` |\n\n"
+        f"Read steering: `.spec/steering/`. Validation: `.spec/validation/suites.md`.\n"
+    )
+    plan_body = plan_body.replace("## 1. Feature summary", spec_block + "\n## 1. Feature summary")
+
     plan_path = PLANS_DIR / f"{feature_id}.md"
     result = {
         "ok": True,
         "feature_id": feature_id,
         "plan_path": str(plan_path.relative_to(ROOT)),
+        "spec_dir": str(spec_rel),
         "title": feat.get("title"),
     }
 

@@ -34,3 +34,40 @@ def test_enrichment_strict_needs_pass():
         },
     )
     assert derive_backtest_signal(px, fusion, profile="enrichment_strict") == "neutral"
+
+
+def test_technical_recall_weekly_impulse_path():
+    px = _phoenix(signal="WATCH", hard_pass=False)
+    px["phoenix_entry_mode"] = "weekly_impulse"
+    px["phoenix_entry_paths"] = ["weekly_impulse"]
+    fusion = build_technical_fusion(
+        px,
+        {"elder": _layer("elder", entry_trigger=True, signal="bullish")},
+    )
+    assert (
+        derive_backtest_signal(
+            px,
+            fusion,
+            profile="technical_recall",
+            layers={"elder": _layer("elder", entry_trigger=True)},
+        )
+        == "bullish"
+    )
+
+
+def test_technical_recall_strategy_oracle():
+    px = _phoenix(signal="AVOID", hard_pass=False)
+    layers = {
+        "moglen": {
+            **_layer("moglen", entry_trigger=True, signal="bullish"),
+            "regime_ok": True,
+        },
+        "elder": {
+            "subscores": {
+                "weekly_impulse": "GREEN",
+                "first_green_after_pullback": True,
+            },
+        },
+    }
+    fusion = build_technical_fusion(px, layers)
+    assert derive_backtest_signal(px, fusion, profile="technical_recall", layers=layers) == "bullish"

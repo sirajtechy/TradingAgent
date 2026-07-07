@@ -38,6 +38,8 @@ def _layer(
     subscores = {}
     if sid == "minervini":
         subscores = {"trend_template_pass_count": 8}
+    elif sid == "elder":
+        subscores = {"weekly_impulse": "GREEN", "daily_impulse": "BLUE"}
     elif sid == "moglen":
         subscores = {"rmv15": 12.0}
     elif sid == "mcintosh":
@@ -138,7 +140,7 @@ def test_envelope_from_unified_technical():
 def test_analyze_technical_orchestrates_layers(mock_client, mock_strategies, mock_phoenix):
     mock_phoenix.return_value = _phoenix()
     mock_strategies.return_value = {
-        "layers": {sid: _layer(sid) for sid in ("minervini", "moglen", "breitstein", "mcintosh")},
+        "layers": {sid: _layer(sid) for sid in ("minervini", "moglen", "breitstein", "mcintosh", "elder")},
         "warnings": [],
     }
     mock_client.return_value.build_snapshot.return_value = object()

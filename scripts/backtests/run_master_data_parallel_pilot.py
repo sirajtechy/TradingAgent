@@ -61,8 +61,20 @@ def _load_groups(path: Path) -> Dict[str, List[str]]:
     return by
 
 
-def _run_one_sector(args: Tuple[str, List[str], Path, str, int, int, int, bool]) -> Path:
-    sector, tickers, out_dir, signal_date, workers, period_workers, eval_days, technical_only = args
+def _run_one_sector(
+    args: Tuple[str, List[str], Path, str, int, int, int, bool, str],
+) -> Path:
+    (
+        sector,
+        tickers,
+        out_dir,
+        signal_date,
+        workers,
+        period_workers,
+        eval_days,
+        technical_only,
+        backtest_signal_profile,
+    ) = args
     out_dir.mkdir(parents=True, exist_ok=True)
     cmd = [
         sys.executable,
@@ -80,6 +92,8 @@ def _run_one_sector(args: Tuple[str, List[str], Path, str, int, int, int, bool])
         str(max(1, period_workers)),
         "--output-dir",
         str(out_dir),
+        "--backtest-signal-profile",
+        backtest_signal_profile,
     ]
     if not technical_only:
         cmd.append("--with-enrichment")
@@ -160,6 +174,12 @@ def main() -> None:
         action="store_true",
         help="Run sector pilots with FA + intelligence (default: technical-only).",
     )
+    ap.add_argument(
+        "--backtest-signal-profile",
+        default="phoenix_recall",
+        choices=["enrichment_strict", "phoenix_watch_bull", "phoenix_recall", "technical_recall", "phoenix_buy_only"],
+        help="Technical confusion-matrix profile (default: phoenix_recall).",
+    )
     args = ap.parse_args()
     technical_only = not args.with_enrichment
 
@@ -172,7 +192,7 @@ def main() -> None:
     root.mkdir(parents=True, exist_ok=True)
 
     if not args.skip_pilot:
-        tasks: List[Tuple[str, List[str], Path, str, int, int, int, bool]] = []
+        tasks: List[Tuple[str, List[str], Path, str, int, int, int, bool, str]] = []
         for sector, tickers in sorted(groups.items(), key=lambda x: x[0]):
             od = root / _slug(sector)
             tasks.append(
@@ -185,6 +205,7 @@ def main() -> None:
                     args.period_workers,
                     args.eval_days,
                     technical_only,
+                    str(args.backtest_signal_profile),
                 )
             )
 
@@ -221,19 +242,32 @@ def main() -> None:
             if px_sym == "BUY"
             else ("bearish" if px_sym == "AVOID" else "neutral")
         )
-        cm_rows.append(
-            {
-                "ticker": sym,
-                "sector": row.get("sector"),
-                "target_hit": row.get("target_hit"),
-                "technical_signal": row.get("technical_signal") or row.get("fusion_final_signal"),
-                "signal_correct_technical": row.get("signal_correct_technical")
-                or row.get("signal_correct"),
-                "phoenix_signal": px_dir,
-                "signal_correct_phoenix": row.get("signal_correct_phoenix"),
-                "technical_fusion": row.get("technical_fusion"),
-            }
-        )
+        cm_row: Dict[str, Any] = {
+            "ticker": sym,
+            "sector": row.get("sector"),
+            "target_hit": row.get("target_hit")
+            if row.get("target_hit") is not None
+            else (row.get("backtest") or {}).get("target_hit"),
+            "technical_signal": row.get("technical_signal") or row.get("fusion_final_signal"),
+            "signal_correct_technical": row.get("signal_correct_technical")
+            or row.get("signal_correct")
+            or (row.get("evaluation") or {}).get("signal_correct_technical"),
+            "phoenix_signal": row.get("phoenix_signal_directional")
+            or row.get("phoenix_signal")
+            or px_dir,
+            "signal_correct_phoenix": row.get("signal_correct_phoenix")
+            or (row.get("evaluation") or {}).get("signal_correct_phoenix"),
+            "technical_fusion": row.get("technical_fusion"),
+        }
+        for sid in ("elder", "stine", "minervini", "moglen", "breitstein", "mcintosh"):
+            cm_row[f"{sid}_signal"] = row.get(f"{sid}_signal")
+            ck = f"signal_correct_{sid}"
+            val = row.get(ck)
+            if val is None and isinstance(row.get("evaluation"), dict):
+                val = row["evaluation"].get(ck)
+            if val is not None:
+                cm_row[ck] = val
+        cm_rows.append(cm_row)
     if technical_only:
         cm_payload = build_technical_confusion_payload(
             cm_rows,
@@ -266,10 +300,9 @@ def main() -> None:
         "run_id": run_id,
         "manifest": {
             "no_lookahead_statement": (
-                "Technical (Phoenix + strategies) and Fundamental analyze calls use as_of_date "
-                "equal to signal_date only. OHLCV and fundamentals are restricted to data on or "
-                "before that date. Prices after signal_date are used only for outcome labeling "
-                "(target hit, exit reference close), never as inputs to the screening models."
+                "Technical Agent (Phoenix + Minervini/Moglen/Breitstein/McIntosh) uses as_of_date "
+                "equal to signal_date only. No FA or intelligence in technical-only mode. "
+                "Forward prices after signal_date are used only for outcome labeling (target hit)."
             ),
             "signal_date": args.signal_date,
             "eval_days": int(args.eval_days),
@@ -278,7 +311,7 @@ def main() -> None:
             "tickers_total": len(merged),
             "parallel_sector_runs": True,
             "backtest_mode": "technical_only" if technical_only else "full_enrichment",
-            "backtest_signal_profile": "phoenix_recall",
+            "backtest_signal_profile": str(args.backtest_signal_profile),
             "output_root": str(final_path.parent.relative_to(ROOT)),
             "merged_artifact": final_path.name,
             "per_sector_manifests": per_manifests,

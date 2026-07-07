@@ -71,21 +71,24 @@ def run_daily(
     if export_buy:
         print("--- export Phoenix BUY excel ---", flush=True)
         export_script = ROOT / "scripts" / "dashboard" / "export_phoenix_buy_from_masters.py"
-        rc = subprocess.call(
-            [
-                py,
-                str(export_script),
-                "--from-date",
-                sig,
-                "--to-date",
-                sig,
-                "--output",
-                str(excel),
-            ],
-            cwd=str(ROOT),
-        )
-        if rc != 0:
-            return rc
+        try:
+            rc = subprocess.call(
+                [
+                    py,
+                    str(export_script),
+                    "--from-date",
+                    sig,
+                    "--to-date",
+                    sig,
+                    "--output",
+                    str(excel),
+                ],
+                cwd=str(ROOT),
+            )
+            if rc != 0:
+                print(f"--- export BUY excel warning (non-fatal): exit {rc}", flush=True)
+        except Exception as exc:
+            print(f"--- export BUY excel warning (non-fatal): {exc}", flush=True)
 
     notify = ROOT / "apps" / "openclaw" / "scripts" / "notify_daily_summary.py"
     if notify.is_file():

@@ -13,11 +13,18 @@ import {
   ShoppingCart,
   Table2,
   Zap,
+  Crown,
 } from "lucide-react";
 
 const NAV = [
   { href: "/research/console", label: "Command Center", icon: Zap, color: "text-amber-400" },
   { href: "/research", label: "Overview", icon: Home, exact: true },
+  {
+    href: "/research/chief",
+    label: "Chief of Staff",
+    icon: Crown,
+    color: "text-amber-400",
+  },
   { href: "/research/backtests", label: "Technical backtest", icon: Grid3X3, color: "text-emerald-400" },
   {
     href: "/research/backtests/verify",

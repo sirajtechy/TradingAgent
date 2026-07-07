@@ -26,6 +26,9 @@ dev = [
 [project.scripts]
 fundamental-agent = "agents.fundamental.cli:main"
 
+[tool.setuptools]
+py-modules = ["paths"]
+
 [tool.setuptools.packages.find]
 include = [
   "agents*",

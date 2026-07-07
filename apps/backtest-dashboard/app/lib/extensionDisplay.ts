@@ -15,8 +15,12 @@ export type ExtensionRow = {
   chase_risk?: string | null;
 };
 
-/** BUY always; WATCH only when Phoenix score > 60 (closely watching). */
+/** BUY always; WATCH when score > 60 OR extension metrics already computed (e.g. backtest / recovery). */
 export function shouldShowExtensionJustification(row: ExtensionRow): boolean {
+  if (row.extension_justification?.trim()) return true;
+  if (row.extension_daily_5d_pct != null || row.extension_weekly_4w_pct != null) {
+    return true;
+  }
   const px = (row.phoenix_signal || "").toUpperCase();
   if (px === "BUY") return true;
   if (px === "WATCH") return (row.phoenix_score ?? 0) > WATCH_EXTENSION_MIN_SCORE;

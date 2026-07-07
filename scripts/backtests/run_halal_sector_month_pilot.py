@@ -271,7 +271,7 @@ def _drilldown_from_period(period: Dict[str, Any]) -> Dict[str, Any]:
         "signal_correct_phoenix": period.get("signal_correct_phoenix"),
         "fusion_signal": period.get("signal"),
     }
-    for sid in ("minervini", "moglen", "breitstein", "mcintosh"):
+    for sid in ("elder", "stine", "minervini", "moglen", "breitstein", "mcintosh"):
         out[f"{sid}_signal"] = period.get(f"{sid}_signal")
         ck = f"signal_correct_{sid}"
         if period.get(ck) is not None:
@@ -374,7 +374,7 @@ def main() -> None:
     parser.add_argument(
         "--backtest-signal-profile",
         default="phoenix_recall",
-        choices=["enrichment_strict", "phoenix_watch_bull", "phoenix_recall", "phoenix_buy_only"],
+        choices=["enrichment_strict", "phoenix_watch_bull", "phoenix_recall", "technical_recall", "phoenix_buy_only"],
         help="How to map Phoenix+strategies to bullish/bearish for confusion matrix (default: phoenix_recall).",
     )
     parser.add_argument("--workers", type=int, default=4, help="Parallel tickers.")
@@ -452,7 +452,7 @@ def main() -> None:
 
     manifest: Dict[str, Any] = {
         "no_lookahead_statement": (
-            "Technical Agent (Phoenix + Minervini/Moglen/Breitstein/McIntosh) uses as_of_date "
+            "Technical Agent (Phoenix + Elder + Minervini/Moglen/Breitstein/McIntosh) uses as_of_date "
             "equal to signal_date only. No FA or intelligence agents in technical-only mode. "
             "Forward prices after signal_date are used only for outcome labeling (target hit)."
         ),

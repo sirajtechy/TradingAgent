@@ -25,7 +25,16 @@ def analyze(ctx: StrategyContext) -> StrategySignal:
         phoenix.get("signal") == "WATCH"
         and phoenix.get("phoenix_entry_mode") == "recovery_upgrade"
     )
-    effective_regime_ok = regime_ok or recovery_watch
+    elder_impulse = phoenix.get("elder_impulse") or {}
+    weekly_impulse_ok = (
+        elder_impulse.get("weekly_impulse") == "GREEN"
+        and bool(elder_impulse.get("price_above_weekly_ema13"))
+    )
+    weekly_watch = (
+        phoenix.get("signal") == "WATCH"
+        and phoenix.get("phoenix_entry_mode") == "weekly_impulse"
+    )
+    effective_regime_ok = regime_ok or recovery_watch or weekly_impulse_ok or weekly_watch
     tight = bool(rmv.get("tight_right_side"))
     setup_detected = bool(setup.get("setup_detected"))
     setup_type = setup.get("setup_type") or "none"

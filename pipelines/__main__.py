@@ -56,7 +56,7 @@ def main(argv: list[str] | None = None) -> int:
     pa.add_argument(
         "--fusion",
         default="phoenix-fa",
-        choices=["phoenix-fa", "phoenix", "fundamental", "full"],
+        choices=["phoenix-fa", "phoenix", "fundamental", "full", "technical"],
     )
     pa.add_argument("--fund-data-source", default="yfinance", choices=["yfinance", "fmp"])
     pa.add_argument(
@@ -95,7 +95,7 @@ def main(argv: list[str] | None = None) -> int:
     ps.add_argument(
         "--backtest-signal-profile",
         default="phoenix_recall",
-        choices=["enrichment_strict", "phoenix_watch_bull", "phoenix_recall", "phoenix_buy_only"],
+        choices=["enrichment_strict", "phoenix_watch_bull", "phoenix_recall", "technical_recall", "phoenix_buy_only"],
     )
     ps.add_argument("--full-sector", action="store_true")
     ps.add_argument("--limit", type=int, default=None)

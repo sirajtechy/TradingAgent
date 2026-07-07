@@ -124,4 +124,29 @@ def test_loop_policies_exist():
 def test_loop_skills_exist():
     skills = ROOT / ".loop" / "skills"
     assert (skills / "feature-planning" / "SKILL.md").is_file()
+    assert (skills / "spec-driven-development" / "SKILL.md").is_file()
     assert (skills / "mts-cli-ops" / "SKILL.md").is_file()
+
+
+def test_spec_validate_passes():
+    proc = subprocess.run(
+        [sys.executable, str(SCRIPTS / "spec_validate.py")],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+    )
+    assert proc.returncode == 0
+    data = json.loads(proc.stdout)
+    assert data.get("ok") is True
+    assert data.get("feature_folders") >= 6
+
+
+def test_loop_plan_includes_spec_dir():
+    proc = subprocess.run(
+        [sys.executable, str(SCRIPTS / "loop_plan.py"), "--feature", "FEAT-019", "--dry-run"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+    )
+    data = json.loads(proc.stdout)
+    assert data.get("spec_dir") == ".spec/features/backtest-evaluation"

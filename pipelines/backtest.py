@@ -97,6 +97,7 @@ def run_unified_pilot(
     workers: int = 8,
     period_workers: int = 2,
     cleanup_staging: bool = True,
+    backtest_signal_profile: str = "phoenix_recall",
 ) -> int:
     """All-sector parallel pilot → ``unified_master_<date>/master_pilot.json``."""
     merged = merged_output or (unified_master_dir(signal_date) / "master_pilot.json")
@@ -118,6 +119,8 @@ def run_unified_pilot(
         str(max(1, workers)),
         "--period-workers",
         str(max(1, period_workers)),
+        "--backtest-signal-profile",
+        backtest_signal_profile,
     ]
     if master_json:
         cmd.extend(["--master-json", str(master_json)])

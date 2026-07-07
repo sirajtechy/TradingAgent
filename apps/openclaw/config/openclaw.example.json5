@@ -1,4 +1,4 @@
-// Copy to ~/.openclaw/openclaw.json — replace ABS_PATH and Telegram values.
+// Copy to ~/.openclaw/openclaw.json — replace ABS_PATH and secrets.
 
 {
   agents: {
@@ -6,25 +6,56 @@
       workspace: "ABS_PATH/openclaw/workspace",
       repoRoot: "ABS_PATH",
       userTimezone: "America/New_York",
-      model: { primary: "ollama/qwen3.6:latest" },
-      skills: ["trading-orchestrator", "daily-unified-pilot"],
-      timeoutSeconds: 600,
+      model: { primary: "ollama/qwen3.6:35b-a3b", fallbacks: ["ollama/qwen3:14b"] },
+      timeoutSeconds: 900,
     },
     list: [
       {
-        id: "trading-orchestrator",
+        id: "chief-of-staff",
         default: true,
+        workspace: "ABS_PATH/openclaw/workspace",
         identity: {
-          name: "TradingOrchestrator",
-          theme: "Phoenix + Fundamental fused analysis via MyTradingSpace",
-          emoji: "📈",
+          name: "Chief of Staff",
+          theme: "Orchestrator — fuses Technical + Fundamental; buy brief & ops",
+          emoji: "🎯",
         },
         skills: [
           "trading-orchestrator",
+          "buy-brief",
+          "ops-loop",
           "daily-unified-pilot",
-          "fundamental-only",
-          "phoenix-only",
+          "sector-pilot",
         ],
+      },
+      {
+        id: "technical-desk",
+        workspace: "ABS_PATH/openclaw/workspaces/technical-desk",
+        identity: {
+          name: "Technical Desk",
+          theme: "Phoenix + unified TA + six trader strategies",
+          emoji: "📊",
+        },
+        skills: ["phoenix-only", "technical-only"],
+      },
+      {
+        id: "fundamental-desk",
+        workspace: "ABS_PATH/openclaw/workspaces/fundamental-desk",
+        identity: {
+          name: "Fundamental Desk",
+          theme: "Quality, growth, value scoring",
+          emoji: "📋",
+        },
+        skills: ["fundamental-only"],
+      },
+      {
+        id: "context-desk",
+        workspace: "ABS_PATH/openclaw/workspaces/context-desk",
+        identity: {
+          name: "Context Desk",
+          theme: "Macro, news, insider, sentiment, geopolitics",
+          emoji: "🌐",
+        },
+        skills: ["full-intelligence", "intelligence-context", "registry-agent"],
       },
     ],
   },
@@ -40,24 +71,13 @@
 
   skills: {
     load: {
-      extraDirs: ["ABS_PATH/openclaw/workspace/skills"],
+      extraDirs: [
+        "ABS_PATH/openclaw/workspace/skills",
+        "ABS_PATH/openclaw/workspaces/technical-desk/skills",
+        "ABS_PATH/openclaw/workspaces/fundamental-desk/skills",
+        "ABS_PATH/openclaw/workspaces/context-desk/skills",
+      ],
     },
-  },
-
-  // Phone channel — get chat id from @userinfobot after messaging your bot
-  channels: {
-    telegram: {
-      enabled: true,
-      botToken: "YOUR_TELEGRAM_BOT_TOKEN",
-      allowFrom: ["YOUR_TELEGRAM_USER_ID"],
-      groups: { "*": { requireMention: true } },
-    },
-  },
-
-  cron: {
-    enabled: true,
-    maxConcurrentRuns: 2,
-    sessionRetention: "24h",
   },
 
   gateway: {
@@ -65,7 +85,5 @@
     port: 18789,
     bind: "loopback",
     controlUi: { enabled: true },
-    // Optional: reach from phone via Tailscale — do not expose 0.0.0.0 on public internet
-    // tailscale: { mode: "serve", resetOnExit: false },
   },
 }

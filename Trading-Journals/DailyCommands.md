@@ -23,6 +23,29 @@ set -a && source .env && set +a             # load API keys
 ./bin/mts config validate                   # optional: validate .env schema
 ```
 
+**Agent / loop:** read `.loop/state/CURRENT.md` then `./bin/mts loop triage` (see `AGENTS.md`).
+
+**One-shot autonomous daily** (backtest → sync → export; you review dashboard):
+
+```bash
+./scripts/autonomous_daily.sh               # yesterday
+./scripts/autonomous_daily.sh 2026-07-01    # explicit signal date
+./bin/mts dashboard -b
+```
+
+Gates: `.spec/validation/autonomous-ops.md`
+
+**Schedule (Mon–Fri 02:00 local, off-market):**
+
+```bash
+./scripts/install_ops_loop_schedule.sh        # install launchd job
+./scripts/install_ops_loop_schedule.sh --status
+./scripts/install_ops_loop_schedule.sh --run-now   # run once now
+./scripts/install_ops_loop_schedule.sh --uninstall
+```
+
+Logs: `data/output/logs/ops-loop/`
+
 **OHLCV for backtests:** Phoenix and target-hit labeling use **Polygon/Massive** (`POLYGON_API_KEY`). Set `PHOENIX_POLYGON_ONLY=1` in `.env` to block Yahoo fallback.
 
 ---

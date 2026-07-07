@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import defaultdict
 from typing import List, Optional, Tuple
 
 from agents.phoenix.models import OHLCVBar, PhoenixSnapshot
@@ -173,3 +174,72 @@ def ema_trend_grid(bars: List[OHLCVBar]) -> Tuple[int, int, dict]:
 
 def snapshot_bars(snapshot: Optional[PhoenixSnapshot]) -> List[OHLCVBar]:
     return list(snapshot.bars) if snapshot and snapshot.bars else []
+
+
+def resample_to_weekly(bars: List[OHLCVBar]) -> List[OHLCVBar]:
+    """Aggregate daily bars into weekly OHLCV (ISO week, Mon–Fri grouping)."""
+    if not bars:
+        return []
+    buckets: dict[tuple[int, int], List[OHLCVBar]] = defaultdict(list)
+    for b in bars:
+        iso = b.bar_date.isocalendar()
+        buckets[(iso.year, iso.week)].append(b)
+    out: List[OHLCVBar] = []
+    for key in sorted(buckets.keys()):
+        chunk = sorted(buckets[key], key=lambda x: x.bar_date)
+        out.append(
+            OHLCVBar(
+                bar_date=chunk[-1].bar_date,
+                open=chunk[0].open,
+                high=max(x.high for x in chunk),
+                low=min(x.low for x in chunk),
+                close=chunk[-1].close,
+                volume=sum(x.volume for x in chunk),
+            )
+        )
+    return out
+
+
+def compute_rs_line_new_high(
+    ticker_bars: List[OHLCVBar],
+    spy_bars: List[OHLCVBar],
+    *,
+    lookback: int = 252,
+) -> Tuple[bool, Optional[float]]:
+    """
+    RS line = relative performance vs SPY (rebased to 100 at window start).
+
+    Returns (is_new_high, current_rs_value).
+    """
+    n = min(len(ticker_bars), len(spy_bars))
+    if n < 22:
+        return False, None
+
+    t_slice = ticker_bars[-n:]
+    s_slice = spy_bars[-n:]
+    window = min(lookback, n - 1)
+    if window < 10:
+        return False, None
+
+    rs_series: List[float] = []
+    t0 = t_slice[0].close
+    s0 = s_slice[0].close
+    if t0 <= 0 or s0 <= 0:
+        return False, None
+
+    for tb, sb in zip(t_slice, s_slice):
+        if sb.close <= 0:
+            continue
+        t_norm = tb.close / t0
+        s_norm = sb.close / s0
+        rs_series.append(t_norm / s_norm * 100.0)
+
+    if len(rs_series) < 2:
+        return False, None
+
+    current = rs_series[-1]
+    prior_window = rs_series[-window - 1 : -1]
+    if not prior_window:
+        return False, round(current, 2)
+    is_new_high = current >= max(prior_window)
+    return is_new_high, round(current, 2)

@@ -18,6 +18,10 @@ epics:
     name: Production research ops
     priority: medium
     status: active
+  - id: EPIC-005
+    name: Spec-driven development and autonomous ops
+    priority: high
+    status: active
 
 features:
   - id: FEAT-001
@@ -148,3 +152,63 @@ features:
     acceptance_criteria:
       - --strategy-profile blend on analyze and strategy CLI
       - meta_signals with attribution in JSON output
+
+  - id: FEAT-018
+    title: Technical fusion PASS gate and entry pathways spec alignment
+    epic: EPIC-005
+    priority: medium
+    auto_eligible: true
+    status: done
+    risk_level: low
+    acceptance_criteria:
+      - .spec/features/technical-fusion/ triplet complete
+      - Knowledge hub FUS rules cross-linked
+      - spec_validate passes for FEAT-018 map entry
+
+  - id: FEAT-019
+    title: Backtest evaluation STD pilot and V-suite documentation
+    epic: EPIC-005
+    priority: high
+    auto_eligible: true
+    status: done
+    risk_level: low
+    acceptance_criteria:
+      - .spec/features/backtest-evaluation/ triplet complete
+      - .spec/validation/suites.md defines V1-V4
+      - loop verify includes spec_validate
+
+  - id: FEAT-020
+    title: STD scaffold steering and feature-map for all engines
+    epic: EPIC-005
+    priority: high
+    auto_eligible: true
+    status: done
+    risk_level: low
+    acceptance_criteria:
+      - .spec/steering product tech structure present
+      - Six feature folders with R-D-T triplets
+      - AGENTS.md documents STD plus loop workflow
+
+  - id: FEAT-021
+    title: Autonomous daily research ops script and gates
+    epic: EPIC-003
+    priority: high
+    auto_eligible: true
+    status: done
+    risk_level: low
+    acceptance_criteria:
+      - scripts/autonomous_daily.sh runs backtest sync export
+      - .spec/validation/autonomous-ops.md documents gates
+      - loop ops health check documented
+
+  - id: FEAT-022
+    title: Loop plan and verify wired to .spec feature-map
+    epic: EPIC-002
+    priority: high
+    auto_eligible: true
+    status: done
+    risk_level: low
+    acceptance_criteria:
+      - loop_plan embeds spec paths in implementation plan
+      - loop_verify runs spec_validate and triplet check
+      - feature-map.yaml maps FEAT ids to spec folders

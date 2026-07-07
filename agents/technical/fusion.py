@@ -96,6 +96,11 @@ def build_technical_fusion(
     )
 
     resilience = compute_resilience_score(phoenix, layers)
+    elder = layers.get("elder") or {}
+    elder_sub = elder.get("subscores") or phoenix.get("elder_impulse") or {}
+    weekly_impulse = elder_sub.get("weekly_impulse")
+    position_size_hint = elder_sub.get("position_size_hint")
+    first_green = elder_sub.get("first_green_after_pullback")
     pass_reason = (
         _pass_fail_reason(
             hard_passed=hard_passed,
@@ -131,10 +136,17 @@ def build_technical_fusion(
         resilience_score=resilience,
         pass_enrichment=pass_enrichment,
         pass_reason=pass_reason,
-        meta={k: v for k, v in meta.items() if k not in {
-            "blend_signal", "blend_score", "consensus_entry_triggers",
-            "consensus_total", "high_conviction_swing",
-        }},
+        meta={
+            **{k: v for k, v in meta.items() if k not in {
+                "blend_signal", "blend_score", "consensus_entry_triggers",
+                "consensus_total", "high_conviction_swing",
+            }},
+            "weekly_impulse_color": weekly_impulse,
+            "daily_impulse_color": elder_sub.get("daily_impulse"),
+            "rs_line_new_high": elder_sub.get("rs_line_new_high"),
+            "first_green_after_pullback": first_green,
+            "position_size_hint": position_size_hint,
+        },
     )
 
 

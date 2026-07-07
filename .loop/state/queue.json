@@ -1,41 +1,41 @@
 {
-  "generated_at": "2026-06-13T13:30:23Z",
+  "generated_at": "2026-07-04T10:51:42Z",
   "selected_feature_id": null,
   "signals": {
-    "todo_count": 11,
+    "todo_count": 27,
     "todo_sample": [
       {
         "file": "AGENTS.md",
-        "line": "50",
-        "text": "python scripts/loop_verify.py --feature FEAT-xxx"
+        "line": "55",
+        "text": "./bin/mts loop verify --feature FEAT-xxx"
       },
       {
-        "file": "cli/__main__.py",
-        "line": "375",
-        "text": "raise SystemExit(\"loop plan requires --feature FEAT-xxx\")"
+        "file": ".spec/feature-map.yaml",
+        "line": "1",
+        "text": "# Maps loop roadmap features (FEAT-xxx) and epics to .spec/features/ folders."
       },
       {
-        "file": "cli/__main__.py",
-        "line": "377",
-        "text": "raise SystemExit(\"loop verify requires --feature FEAT-xxx\")"
+        "file": ".spec/README.md",
+        "line": "15",
+        "text": "| `.spec/feature-map.yaml` | Links `FEAT-xxx` roadmap items \u2192 spec folders |"
       },
       {
-        "file": "cli/__main__.py",
-        "line": "602",
-        "text": "sub_cmd.add_argument(\"--feature\", default=None, help=\"FEAT-xxx\")"
+        "file": ".spec/README.md",
+        "line": "32",
+        "text": "3. `./bin/mts loop plan --feature FEAT-xxx` \u2192 plan pulls spec path from `feature-map.yaml`"
       },
       {
-        "file": ".loop/agents/implementer-agent.md",
-        "line": "7",
-        "text": "Implement FEAT-xxx on branch `loop/FEAT-xxx` in an isolated git worktree."
+        "file": ".spec/README.md",
+        "line": "33",
+        "text": "4. Implement in isolated worktree (`loop/FEAT-xxx` branch)"
       }
     ],
     "recent_commits": [
-      "8d4bf7a Enhance environment configuration and documentation for MyTradingSpace",
-      "fe711ac Document Trading-Journals and refresh README for Phoenix+FA ops.",
-      "fae2192 Add Phoenix chase guardrails, 15-day eval window, and production control plane.",
-      "be1c8bf feat: unified master pilot runner, Phoenix default run, sample masters",
-      "0106af2 docs: refresh README for repo layout, modularity, and dashboard"
+      "5803eb6 Add Polygon backtest verification utility and technical backtest lab.",
+      "627320d Document SEC EDGAR insider, Research Lab analyze, and portfolio release.",
+      "691d9ad Merge branch 'feature/sec-edgar-insider-research-lab'",
+      "5072c93 Add SEC EDGAR insider sales pipeline and Research Lab deep analyze.",
+      "77ed2de Merge pull request #3 from sirajtechy/feature/phoenix-chase-guardrail-eval-15d"
     ]
   },
   "items": []

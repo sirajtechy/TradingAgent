@@ -78,7 +78,14 @@ def _phoenix_result(*, signal: str = "BUY", stage: int = 2) -> dict:
 
 
 def test_resolve_profile_blend():
-    assert resolve_profile("blend") == ["minervini", "moglen", "breitstein", "mcintosh"]
+    assert resolve_profile("blend") == [
+        "minervini",
+        "moglen",
+        "breitstein",
+        "mcintosh",
+        "elder",
+        "stine",
+    ]
     assert resolve_profile("minervini") == ["minervini"]
 
 
@@ -221,8 +228,8 @@ def test_run_strategies_blend_and_meta():
         fund_result={"frameworks": {"growth_profile": {"revenue_yoy_growth_pct": 25.0}}},
     )
     layers = run_strategies(ctx, "blend")
-    assert set(layers.keys()) == {"minervini", "moglen", "breitstein", "mcintosh"}
+    assert set(layers.keys()) == {"minervini", "moglen", "breitstein", "mcintosh", "elder", "stine"}
     meta = build_meta_signals(layers)
     assert "blend_score" in meta
     assert "high_conviction_swing" in meta
-    assert meta["consensus_total"] == 4
+    assert meta["consensus_total"] == 6

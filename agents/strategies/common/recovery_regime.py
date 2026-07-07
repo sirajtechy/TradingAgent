@@ -24,7 +24,8 @@ from typing import Any, Dict, List, Optional
 
 from agents.phoenix.models import PhoenixSnapshot
 
-from .features import ema_at, slope_rising, snapshot_bars
+from .features import ema_at, snapshot_bars
+from .mcclellan import mcclellan_from_bars
 
 _DEFAULT_DD_WINDOW = 30
 _DEFAULT_DD_THRESHOLD_PCT = 8.0
@@ -130,6 +131,9 @@ def detect_recovery_regime(
 
     is_recovery = bool(drew_down and ftd and ftd_still_valid and no_new_low)
 
+    mcc = mcclellan_from_bars(bars)
+    mcc_supportive = bool(mcc.get("supportive"))
+
     notes: List[str] = []
     if not drew_down:
         notes.append(
@@ -146,6 +150,10 @@ def detect_recovery_regime(
         notes.append("FTD invalidated — price closed below FTD-day low.")
     if not no_new_low:
         notes.append("Index made a new 20-day low in the last 5 sessions — downtrend not broken.")
+    if mcc.get("oscillator") is not None and not mcc_supportive:
+        notes.append(
+            f"McClellan proxy not supportive (osc={mcc.get('oscillator')}) — breadth lagging."
+        )
 
     return {
         "is_recovery": is_recovery,
@@ -158,6 +166,8 @@ def detect_recovery_regime(
         "follow_through_day": ftd,
         "follow_through_still_valid": ftd_still_valid,
         "follow_through_detail": ftd_detail,
+        "mcclellan": mcc,
+        "mcclellan_supportive": mcc_supportive,
         "diagnostic": " ".join(notes) if notes else "All recovery criteria satisfied.",
     }
 

@@ -30,6 +30,7 @@ fi
   [[ -n "${TELEGRAM_BOT_TOKEN:-}" ]] && echo "TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN}"
   [[ -n "${TELEGRAM_CHAT_ID:-}" ]] && echo "TELEGRAM_CHAT_ID=${TELEGRAM_CHAT_ID}"
   echo "MYTRADING_PYTHON=${ROOT}/.venv/bin/python"
+  echo "PYTHONPATH=${ROOT}"
 } > "${ENV_FILE}"
 chmod 600 "${ENV_FILE}"
 echo "  wrote ${ENV_FILE}"

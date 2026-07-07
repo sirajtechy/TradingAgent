@@ -5,13 +5,16 @@ Inspired by loop `/goal`: a feature is **not done** until all conditions below h
 ## Feature loop (code changes)
 
 1. Every acceptance criterion in `roadmap.yaml` is satisfied
-2. `python -m pytest tests/ -q` passes (or scoped test path from plan)
-3. Reviewer agent status is `approve` or `approve_with_notes` (never `reject`)
-4. Quant-risk agent did not escalate
-5. Docs agent updated README or relevant spec/journal
-6. `.loop/state/feature-journal.md` records outcome
-7. `roadmap.yaml` feature status updated (`done` or `blocked`)
-8. Human reviewed diff before merge to main
+2. Mapped `.spec/features/<engine>/` triplet exists (requirement, design, task)
+3. `python scripts/spec_validate.py` passes
+4. `python -m pytest tests/ -q` passes (or scoped test path from plan)
+5. Validation suite level appropriate to change (see `.spec/validation/suites.md`)
+6. Reviewer agent status is `approve` or `approve_with_notes` (never `reject`)
+7. Quant-risk agent did not escalate
+8. Docs agent updated README or relevant spec/journal; task.md checkboxes updated
+9. `.loop/state/feature-journal.md` records outcome
+10. `roadmap.yaml` feature status updated (`done` or `blocked`)
+11. Human reviewed diff before merge to main
 
 ## Research ops loop (daily runs)
 
@@ -26,8 +29,11 @@ Inspired by loop `/goal`: a feature is **not done** until all conditions below h
 Default verify profile for features:
 
 ```text
+python scripts/spec_validate.py
 pytest tests/ -q --tb=no
 python scripts/loop_verify.py --feature FEAT-xxx
 ```
+
+`loop_verify.py` runs pytest, spec triplet check for the mapped feature, and full `spec_validate.py`.
 
 Exit code 0 only when all checks pass.
