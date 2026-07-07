@@ -289,9 +289,12 @@ def cmd_portfolio_backtest(args: argparse.Namespace) -> int:
         enrich_max=_resolve_enrich_max(args),
         enrich_workers=int(args.enrich_workers),
         write_outputs=not args.no_write,
+        walk_forward=bool(args.walk_forward),
+        walk_forward_train_months=int(args.wf_train_months),
+        walk_forward_test_months=int(args.wf_test_months),
     )
     if not args.no_write:
-        out_dir = write_backtest_outputs(result)
+        out_dir = write_backtest_outputs(result, walk_forward=result.summary.get("walk_forward"))
         print(f"Run ID: {result.run_id}")
         print(f"Output: {out_dir.relative_to(ROOT)}")
     print(json.dumps(result.summary, indent=2))
@@ -668,6 +671,13 @@ def build_parser() -> argparse.ArgumentParser:
         choices=["minervini", "moglen", "breitstein", "mcintosh", "blend", "all"],
     )
     pbt.add_argument("--no-write", action="store_true", help="Skip writing CSV/JSON outputs")
+    pbt.add_argument(
+        "--walk-forward",
+        action="store_true",
+        help="Also report rolling out-of-sample fold metrics (train/test months) instead of one blended number",
+    )
+    pbt.add_argument("--wf-train-months", type=int, default=6, metavar="N", help="Walk-forward train window (default 6)")
+    pbt.add_argument("--wf-test-months", type=int, default=1, metavar="N", help="Walk-forward test window (default 1)")
     pbt.set_defaults(func=cmd_portfolio)
 
     pall = pport_sub.add_parser("allocate", help="Advisory portfolio book for a date")

@@ -11,7 +11,7 @@ from agents.portfolio.config import load_rules
 from agents.portfolio.metrics import build_summary, max_drawdown, monthly_returns_from_curve
 from agents.portfolio.models import Holding
 from agents.portfolio.rebalancer import frr_actions, rebalance_dates
-from agents.portfolio.regime import compute_supertrend, is_bull_regime
+from agents.portfolio.regime import compute_supertrend, is_bull_regime, is_bull_regime_confirmed
 from agents.portfolio.scorer import compute_momentum_score, rank_universe
 from agents.portfolio.selector import select_portfolio
 from agents.portfolio.sizer import size_positions, shares_from_allocation
@@ -164,6 +164,42 @@ def test_metrics_summary():
 def test_supertrend_bull_on_uptrend():
     df = _synthetic_df(100.0, 0.005, n=60)
     assert is_bull_regime(df, period=10, multiplier=2.5) is True
+
+
+def _synthetic_weekly_df(prices: list[float]) -> pd.DataFrame:
+    idx = pd.date_range(end=date(2025, 6, 1), periods=len(prices), freq="W")
+    rows = [
+        {"Open": p, "High": p * 1.01, "Low": p * 0.99, "Close": p, "Volume": 2_000_000}
+        for p in prices
+    ]
+    return pd.DataFrame(rows, index=idx)
+
+
+def test_confirmed_regime_bull_on_uptrend():
+    prices = [100 * (1.01**i) for i in range(60)]
+    df = _synthetic_weekly_df(prices)
+    assert is_bull_regime_confirmed(df, period=6, multiplier=1.5, sma_window=40) is True
+
+
+def test_confirmed_regime_bear_on_sharp_sustained_decline():
+    base = [100 * (1.005**i) for i in range(20)]
+    crash = [base[-1] * 0.85]
+    decline = [crash[0] * (0.985**i) for i in range(1, 30)]
+    df = _synthetic_weekly_df(base + crash + decline)
+    assert is_bull_regime_confirmed(df, period=6, multiplier=1.5, sma_window=40) is False
+
+
+def test_confirmed_regime_clears_after_v_shaped_recovery():
+    # A single tightened Supertrend can get "stuck" bearish for years after a
+    # crash even once price fully recovers (see agents/portfolio/regime.py
+    # docstring). The confirmed signal must clear once price is back above
+    # the 40wk SMA, so a real recovery isn't mistaken for an ongoing bear market.
+    base = [100 * (1.005**i) for i in range(20)]
+    crash = [base[-1] * 0.85]
+    decline = [crash[0] * (0.985**i) for i in range(1, 15)]
+    rally = [decline[-1] * (1.03**i) for i in range(1, 30)]
+    df = _synthetic_weekly_df(base + crash + decline + rally)
+    assert is_bull_regime_confirmed(df, period=6, multiplier=1.5, sma_window=40) is True
 
 
 def test_monthly_returns_from_curve():

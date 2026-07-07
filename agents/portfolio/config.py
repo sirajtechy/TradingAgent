@@ -26,8 +26,9 @@ class PortfolioRules:
     conviction_weights: Dict[str, float] = field(default_factory=dict)
     regime_enabled: bool = True
     regime_index: str = "SPY"
-    supertrend_period: int = 10
-    supertrend_multiplier: float = 2.5
+    supertrend_period: int = 6
+    supertrend_multiplier: float = 1.5
+    regime_sma_window: int = 40
     swing_overlay_enabled: bool = False
     raw: Dict[str, Any] = field(default_factory=dict)
 
@@ -63,8 +64,9 @@ def load_rules(path: Optional[Path] = None, overrides: Optional[Dict[str, Any]] 
         conviction_weights={str(k): float(v) for k, v in (raw.get("conviction_weights") or {}).items()},
         regime_enabled=bool(regime.get("enabled", True)),
         regime_index=str(regime.get("index_symbol", "SPY")),
-        supertrend_period=int(regime.get("supertrend_period", 10)),
-        supertrend_multiplier=float(regime.get("supertrend_multiplier", 2.5)),
+        supertrend_period=int(regime.get("supertrend_period", 6)),
+        supertrend_multiplier=float(regime.get("supertrend_multiplier", 1.5)),
+        regime_sma_window=int(regime.get("sma_window", 40)),
         swing_overlay_enabled=bool(swing.get("enabled", False)),
         raw=raw,
     )

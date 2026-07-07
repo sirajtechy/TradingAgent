@@ -11,7 +11,7 @@ from agents.portfolio.data_provider import PriceDataProvider
 from agents.portfolio.metrics import build_summary, monthly_returns_from_curve
 from agents.portfolio.models import BacktestResult, Holding, PortfolioSnapshot, TradeRecord
 from agents.portfolio.rebalancer import frr_actions, rebalance_dates
-from agents.portfolio.regime import is_bull_regime
+from agents.portfolio.regime import is_bull_regime_confirmed
 from agents.portfolio.scorer import rank_universe
 from agents.portfolio.selector import select_portfolio
 from agents.portfolio.sizer import shares_from_allocation, size_positions
@@ -78,10 +78,11 @@ def run_simulation(
 
     for rb_date in dates:
         spy_weekly = provider.get_weekly(rules.regime_index, rb_date) if rules.regime_enabled else None
-        bull = is_bull_regime(
+        bull = is_bull_regime_confirmed(
             spy_weekly,
             period=rules.supertrend_period,
             multiplier=rules.supertrend_multiplier,
+            sma_window=rules.regime_sma_window,
         ) if rules.regime_enabled else True
 
         price_data = provider.batch_daily(tickers, rb_date)

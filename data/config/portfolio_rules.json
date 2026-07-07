@@ -35,9 +35,11 @@
     "enabled": true,
     "index_symbol": "SPY",
     "timeframe": "weekly",
-    "supertrend_period": 10,
-    "supertrend_multiplier": 2.5,
-    "action": "cash_only"
+    "supertrend_period": 6,
+    "supertrend_multiplier": 1.5,
+    "sma_window": 40,
+    "action": "cash_only",
+    "notes": "Two-signal confirmation (Supertrend bear AND close < 40wk SMA); see agents/portfolio/regime.py:is_bull_regime_confirmed. Prior default (period=10, mult=2.5) never triggered in a 5yr walk-forward backtest (2021-07-08..2026-07-06)."
   },
   "swing_overlay": {
     "enabled": false,

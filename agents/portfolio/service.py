@@ -18,6 +18,7 @@ from agents.portfolio.selector import select_portfolio
 from agents.portfolio.sizer import shares_from_allocation, size_positions
 from agents.portfolio.simulator import run_simulation
 from agents.portfolio.universe import load_universe
+from agents.portfolio.walk_forward_report import build_walk_forward_report
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 OUTPUT_ROOT = ROOT / "data" / "output" / "portfolio_backtests"
@@ -43,16 +44,27 @@ def _result_to_dict(result: BacktestResult) -> Dict[str, Any]:
     }
 
 
-def write_backtest_outputs(result: BacktestResult, out_dir: Optional[Path] = None) -> Path:
+def write_backtest_outputs(
+    result: BacktestResult,
+    out_dir: Optional[Path] = None,
+    *,
+    walk_forward: Optional[Dict[str, Any]] = None,
+) -> Path:
     out_dir = out_dir or (OUTPUT_ROOT / result.run_id)
     out_dir.mkdir(parents=True, exist_ok=True)
 
     sector = sector_theme_report(result.trades)
     payload = _result_to_dict(result)
     payload["sector_themes"] = sector
+    if walk_forward is not None:
+        payload["walk_forward"] = walk_forward
 
     summary_path = out_dir / "summary.json"
     summary_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+
+    if walk_forward is not None:
+        wf_path = out_dir / "walk_forward.json"
+        wf_path.write_text(json.dumps(walk_forward, indent=2), encoding="utf-8")
 
     monthly_path = out_dir / "monthly_returns.csv"
     with monthly_path.open("w", newline="", encoding="utf-8") as f:
@@ -135,6 +147,9 @@ def backtest_portfolio(
     enrich_max: Optional[int] = None,
     enrich_workers: int = 8,
     write_outputs: bool = True,
+    walk_forward: bool = False,
+    walk_forward_train_months: int = 6,
+    walk_forward_test_months: int = 1,
 ) -> BacktestResult:
     rules = load_rules(
         overrides={
@@ -176,8 +191,17 @@ def backtest_portfolio(
         warnings=warnings,
     )
 
+    wf_report: Optional[Dict[str, Any]] = None
+    if walk_forward:
+        wf_report = build_walk_forward_report(
+            result.monthly_returns,
+            train_months=walk_forward_train_months,
+            test_months=walk_forward_test_months,
+        )
+        result.summary["walk_forward"] = wf_report
+
     if write_outputs:
-        write_backtest_outputs(result)
+        write_backtest_outputs(result, walk_forward=wf_report)
 
     return result
 
