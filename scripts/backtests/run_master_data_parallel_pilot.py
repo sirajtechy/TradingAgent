@@ -232,6 +232,14 @@ def main() -> None:
         for sym, row in (doc.get("tickers") or {}).items():
             merged[str(sym).upper()] = row
 
+    def _first_not_none(*vals: Any) -> Any:
+        # `or`-chaining is wrong here: a False correctness label (= a false
+        # positive) must survive the fallback chain, not collapse to None.
+        for v in vals:
+            if v is not None:
+                return v
+        return None
+
     cm_rows = []
     for sym, row in merged.items():
         if not isinstance(row, dict):
@@ -249,14 +257,18 @@ def main() -> None:
             if row.get("target_hit") is not None
             else (row.get("backtest") or {}).get("target_hit"),
             "technical_signal": row.get("technical_signal") or row.get("fusion_final_signal"),
-            "signal_correct_technical": row.get("signal_correct_technical")
-            or row.get("signal_correct")
-            or (row.get("evaluation") or {}).get("signal_correct_technical"),
+            "signal_correct_technical": _first_not_none(
+                row.get("signal_correct_technical"),
+                row.get("signal_correct"),
+                (row.get("evaluation") or {}).get("signal_correct_technical"),
+            ),
             "phoenix_signal": row.get("phoenix_signal_directional")
             or row.get("phoenix_signal")
             or px_dir,
-            "signal_correct_phoenix": row.get("signal_correct_phoenix")
-            or (row.get("evaluation") or {}).get("signal_correct_phoenix"),
+            "signal_correct_phoenix": _first_not_none(
+                row.get("signal_correct_phoenix"),
+                (row.get("evaluation") or {}).get("signal_correct_phoenix"),
+            ),
             "technical_fusion": row.get("technical_fusion"),
         }
         for sid in ("elder", "stine", "minervini", "moglen", "breitstein", "mcintosh"):
