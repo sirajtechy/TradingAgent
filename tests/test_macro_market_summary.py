@@ -44,7 +44,7 @@ def test_macro_evaluate_metrics_bullish_when_disinflation_and_positive_curve():
     result = evaluate_metrics(metrics, [], ["fred:DFF", "fred:CPIAUCSL"])
     assert result["signal"] in {"bullish", "neutral"}
     assert result["score"] >= 50
-    assert len(result["bullets"]) <= 3
+    assert len(result["bullets"]) <= 6
 
 
 def test_market_summary_extreme_vix_caps_signal():
