@@ -8,7 +8,9 @@
 | Data | Polygon/Massive OHLCV (`POLYGON_API_KEY`, `PHOENIX_POLYGON_ONLY=1`) |
 | Intelligence | FMP, FRED, SEC EDGAR, optional OpenAI |
 | Registry | SQLite `data/output/backtest_registry/backtests.sqlite` |
-| Dashboard | Next.js `apps/backtest-dashboard/` port **3055** |
+| Siraj 2.0 UI | React `apps/siraj-ui/` port **5173** |
+| Siraj 2.0 API | FastAPI `apps/siraj-api/` port **8000** |
+| Legacy dashboard | Next.js `apps/backtest-dashboard/` port **3055** (deprecated) |
 | CLI | `./bin/mts` → `cli/__main__.py`, `pipelines/` |
 | Tests | pytest under `tests/` |
 | Loop | `.loop/` + `scripts/loop_*.py` |
@@ -20,7 +22,8 @@ set -a && source .env && set +a
 python -m pytest tests/ -q
 ./bin/mts daily
 ./bin/mts backtest sync
-./bin/mts dashboard -b
+./bin/mts siraj dev -b
+./bin/mts dashboard -b   # legacy v1 — prefer Siraj Backtest Lab
 ./bin/mts loop triage
 ./bin/mts loop select
 ./bin/mts loop plan --feature FEAT-xxx

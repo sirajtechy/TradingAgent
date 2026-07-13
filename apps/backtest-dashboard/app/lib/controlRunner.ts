@@ -1,12 +1,12 @@
 import fs from "fs";
 import path from "path";
-import { spawn } from "child_process";
+import { spawn, type ChildProcess } from "child_process";
 import { randomUUID } from "crypto";
 import { getMyTradingSpaceRoot } from "./mtsRoot";
 import { registryCli } from "./backtestRegistry";
 import type { ResultLink, WorkflowDef } from "./controlCatalog";
 
-export type JobStatus = "queued" | "running" | "success" | "failed";
+export type JobStatus = "queued" | "running" | "success" | "failed" | "cancelled";
 
 export type ControlJob = {
   id: string;
@@ -18,11 +18,30 @@ export type ControlJob = {
   startedAt: string;
   finishedAt?: string;
   exitCode?: number | null;
+  pid?: number;
   logPath: string;
   logTail?: string;
   resultLinks: ResultLink[];
   error?: string;
 };
+
+const activeProcesses = new Map<string, ChildProcess>();
+
+function killProcessTree(pid: number): void {
+  try {
+    if (process.platform === "win32") {
+      process.kill(pid, "SIGTERM");
+    } else {
+      process.kill(-pid, "SIGTERM");
+    }
+  } catch {
+    try {
+      process.kill(pid, "SIGKILL");
+    } catch {
+      /* already exited */
+    }
+  }
+}
 
 function jobsDir(root: string): string {
   return path.join(root, "data", "output", ".mts", "control_jobs");
@@ -118,10 +137,10 @@ function parseIngestedRunKey(logText: string): string | null {
 
 function backtestResultLinks(runKey: string, existing: ResultLink[]): ResultLink[] {
   const viewLink: ResultLink = {
-    label: "View run in Backtest registry",
-    href: `/research/backtests?run=${encodeURIComponent(runKey)}`,
+    label: "View run in Backtest Lab",
+    href: `/backtest-lab?run=${encodeURIComponent(runKey)}`,
   };
-  const rest = existing.filter((l) => l.href !== "/research/backtests");
+  const rest = existing.filter((l) => !l.href.startsWith("/backtest-lab") && l.href !== "/research/backtests");
   return [viewLink, ...rest];
 }
 
@@ -130,6 +149,8 @@ const BACKTEST_REGISTRY_WORKFLOW_IDS = new Set([
   "unified",
   "labeled_tickers",
   "daily",
+  "daily_ops_full",
+  "autonomous_daily",
   "backtest_sync",
 ]);
 
@@ -150,6 +171,36 @@ async function finalizeBacktestJob(root: string, id: string, workflow: WorkflowD
   writeJob(root, finished);
 }
 
+export function stopJob(root: string, id: string): ControlJob | null {
+  const job = readJob(root, id);
+  if (!job) return null;
+  if (job.status !== "running" && job.status !== "queued") return job;
+
+  const proc = activeProcesses.get(id);
+  const pid = proc?.pid ?? job.pid;
+  if (pid) killProcessTree(pid);
+  proc?.kill("SIGKILL");
+
+  job.status = "cancelled";
+  job.finishedAt = new Date().toISOString();
+  job.error = "Stopped by user";
+  job.exitCode = null;
+  writeJob(root, job);
+
+  try {
+    fs.appendFileSync(
+      logFilePath(root, id),
+      `\n[${new Date().toISOString()}] Stopped by user\n`,
+      "utf-8",
+    );
+  } catch {
+    /* ignore */
+  }
+
+  activeProcesses.delete(id);
+  return readJob(root, id);
+}
+
 export function startJob(
   workflow: WorkflowDef,
   params: Record<string, unknown>,
@@ -160,11 +211,26 @@ export function startJob(
   const built = workflow.buildCommand(params, root);
   const cwd = built.cwd || root;
 
-  let argv: string[];
-  if (built.argv[0]?.endsWith(".py")) {
-    argv = [py, ...built.argv];
+  let spawnCmd: string;
+  let spawnArgs: string[];
+  let commandLabel: string;
+
+  if (built.shellCommand) {
+    spawnCmd = "bash";
+    spawnArgs = ["-lc", built.shellCommand];
+    commandLabel = built.shellCommand;
+  } else if (built.argv[0]?.endsWith(".sh")) {
+    spawnCmd = "bash";
+    spawnArgs = built.argv;
+    commandLabel = `bash ${built.argv.join(" ")}`;
+  } else if (built.argv[0]?.endsWith(".py")) {
+    spawnCmd = py;
+    spawnArgs = built.argv;
+    commandLabel = formatCommand(py, built.argv, cwd);
   } else {
-    argv = [py, ...built.argv];
+    spawnCmd = py;
+    spawnArgs = built.argv;
+    commandLabel = formatCommand(py, built.argv, cwd);
   }
 
   const logPath = logFilePath(root, id);
@@ -177,7 +243,7 @@ export function startJob(
     title: workflow.title,
     params,
     status: "running",
-    command: formatCommand(py, argv.slice(1), cwd),
+    command: commandLabel,
     startedAt: new Date().toISOString(),
     logPath: path.relative(root, logPath).replace(/\\/g, "/"),
     resultLinks: workflow.resultLinks(params),
@@ -185,14 +251,20 @@ export function startJob(
   writeJob(root, job);
 
   const logStream = fs.createWriteStream(logPath, { flags: "a" });
-  const proc = spawn(argv[0], argv.slice(1), {
+  const proc = spawn(spawnCmd, spawnArgs, {
     cwd,
-    env: { ...process.env, PYTHONPATH: root },
+    env: { ...process.env, PYTHONPATH: root, PYTHONUNBUFFERED: "1" },
     stdio: ["ignore", "pipe", "pipe"],
+    detached: process.platform !== "win32",
   });
 
   proc.stdout?.on("data", (chunk: Buffer) => logStream.write(chunk));
   proc.stderr?.on("data", (chunk: Buffer) => logStream.write(chunk));
+
+  if (proc.pid) {
+    job.pid = proc.pid;
+    writeJob(root, job);
+  }
 
   proc.on("error", (err) => {
     logStream.write(`\n[spawn error] ${err.message}\n`);
@@ -207,10 +279,12 @@ export function startJob(
   });
 
   proc.on("close", (code) => {
+    activeProcesses.delete(id);
     logStream.write(`\n[${new Date().toISOString()}] Exit code ${code}\n`);
     logStream.end();
     const finished = readJob(root, id);
     if (finished) {
+      if (finished.status === "cancelled") return;
       finished.status = code === 0 ? "success" : "failed";
       finished.exitCode = code;
       finished.finishedAt = new Date().toISOString();

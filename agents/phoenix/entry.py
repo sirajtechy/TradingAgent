@@ -1,17 +1,26 @@
 """
 entry.py — Entry type mapper for the Phoenix Agent.
 
-Phoenix Trader uses 4 distinct entry methods.  This module maps the detected
+Phoenix Trader uses 6 distinct entry methods.  This module maps the detected
 PatternMatch to the correct entry type and computes the recommended entry price.
 
 Priority order (first match wins):
-  1. Standard Breakout  — VCP / Flat Base / Tight Flag + volume confirmed
-  2. Pivot Breakout     — VCP pivot inside a larger base (volume not yet confirmed)
+  1. Standard Breakout  — VCP / Flat Base / Tight Flag / Darvas Box + volume confirmed
+  2. Pivot Breakout     — VCP/Flat Base/Tight Flag/Darvas Box pivot, volume not yet confirmed
   3. Shakeout Entry     — Shakeout pattern (snap-back already confirmed)
   4. Pullback Entry     — Pullback to MA10 or MA20
+  5. Gap-Up Entry       — Buyable Gap-Up (already confirmed on detection)
+  6. Pocket Pivot Entry — Pocket Pivot accumulation day (already confirmed on detection)
 
 If no pattern qualifies (PatternMatch.pattern_name == 'None'), returns a
 'none' EntrySetup so downstream scoring/risk nodes degrade gracefully.
+
+2026-07-13: added Darvas Box to the breakout branches, and Gap-Up/Pocket
+Pivot as their own entry types — these three previously fell through to the
+'none' fallback despite being confirmed patterns with a real pivot_price,
+which meant a stock could show a detected Darvas Box (the single most common
+non-null pattern among winners in the backtest lake) with no entry price,
+stop, or target attached.
 
 Public API
 ──────────
@@ -58,8 +67,9 @@ def evaluate_entry(
         )
 
     # ── Priority 1 — Standard Breakout ───────────────────────────────────
-    # VCP, Flat Base, Tight Flag that have volume confirmation AND price breakout
-    if name in ("VCP", "Flat Base", "Tight Flag") and pattern.confirmed:
+    # VCP, Flat Base, Tight Flag, Darvas Box that have volume confirmation
+    # AND price breakout (Darvas box_top is the same pivot/confirmed shape).
+    if name in ("VCP", "Flat Base", "Tight Flag", "Darvas Box") and pattern.confirmed:
         return EntrySetup(
             entry_type="standard_breakout",
             entry_price=round(pattern.pivot_price * 1.001, 4),  # 0.1% above pivot (chase buffer)
@@ -71,8 +81,9 @@ def evaluate_entry(
         )
 
     # ── Priority 2 — Pivot Breakout ───────────────────────────────────────
-    # VCP or Flat Base detected but volume not yet confirmed — wait for trigger
-    if name in ("VCP", "Flat Base", "Tight Flag") and not pattern.confirmed:
+    # VCP, Flat Base, Tight Flag, or Darvas Box detected but volume not yet
+    # confirmed — wait for trigger
+    if name in ("VCP", "Flat Base", "Tight Flag", "Darvas Box") and not pattern.confirmed:
         # For VCP with multiple contractions, the pivot is inside a larger base
         if name == "VCP" and pattern.vcp_contractions >= 2:
             entry_label = "Pivot Breakout (VCP multi-contraction)"
@@ -122,6 +133,36 @@ def evaluate_entry(
                 f"price ${price:.2f} pulling back to moving average on low volume. "
                 f"Enter as price bounces above {ma_name}. "
                 f"Stop: daily close below {ma_name}."
+            ),
+        )
+
+    # ── Priority 5 — Buyable Gap-Up ────────────────────────────────────────
+    # Always confirmed=True on detection (gap + volume + upper-half close
+    # already happened) — pivot_price is the gap-day open.
+    if name == "Buyable Gap-Up":
+        return EntrySetup(
+            entry_type="gap_up",
+            entry_price=round(price, 4),
+            trigger_description=(
+                f"Buyable gap-up confirmed: opened ${pattern.pivot_price:.2f}, "
+                f"closed upper half of range on volume. "
+                f"Enter at or near current price ${price:.2f}. "
+                f"Stop: below the gap-day low."
+            ),
+        )
+
+    # ── Priority 6 — Pocket Pivot ──────────────────────────────────────────
+    # Always confirmed=True on detection (up-day volume already exceeded the
+    # prior 10-session max down-day volume) — pivot_price is the signal close.
+    if name == "Pocket Pivot":
+        return EntrySetup(
+            entry_type="pocket_pivot",
+            entry_price=round(price, 4),
+            trigger_description=(
+                f"Pocket pivot confirmed: up-day volume exceeded all down-day "
+                f"volume in the last 10 sessions. "
+                f"Enter at or near current price ${price:.2f}. "
+                f"Stop: below the pocket-pivot day's low."
             ),
         )
 

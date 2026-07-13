@@ -27,8 +27,11 @@ export type WorkflowDef = {
   longRunning: boolean;
   estimatedMin?: number;
   fields: WorkflowField[];
-  /** Build argv after `python -m cli` or direct python args */
-  buildCommand: (params: Record<string, unknown>, root: string) => { argv: string[]; cwd: string; shell?: boolean };
+  /** Build argv after `python -m cli` or direct python args; or shellCommand for bash pipelines */
+  buildCommand: (
+    params: Record<string, unknown>,
+    root: string,
+  ) => { argv: string[]; cwd: string; shell?: boolean; shellCommand?: string };
   resultLinks: (params: Record<string, unknown>) => ResultLink[];
 };
 
@@ -78,6 +81,61 @@ function pipelines(args: string[]): { argv: string[]; cwd: string } {
 
 export const WORKFLOWS: WorkflowDef[] = [
   {
+    id: "daily_ops_full",
+    category: "daily",
+    title: "Autonomous daily ops (full)",
+    description:
+      "Today's active CLI flow: spec validate → daily backtest → registry sync → buy brief → Chief summary → Trading Desk build.",
+    cliHint: "bash scripts/autonomous_daily.sh YYYY-MM-DD && ./bin/mts desk build --date YYYY-MM-DD",
+    longRunning: true,
+    estimatedMin: 20,
+    fields: [{ id: "date", label: "Signal date", type: "date", default: todayIso(), required: true }],
+    buildCommand: (p, root) => {
+      const date = String(p.date || todayIso());
+      return {
+        argv: [],
+        cwd: root,
+        shellCommand: `bash "${root}/scripts/autonomous_daily.sh" "${date}" && "${root}/bin/mts" desk build --date "${date}"`,
+      };
+    },
+    resultLinks: (p) => [
+      { label: "Backtest Lab", href: "/backtest-lab" },
+      { label: "Trading Desk", href: "/desk" },
+      { label: "Chief brief", href: "/research/chief" },
+    ],
+  },
+  {
+    id: "autonomous_daily",
+    category: "daily",
+    title: "Autonomous daily (backtest only)",
+    description: "Same as scripts/autonomous_daily.sh — backtest, sync, export, buy brief, Chief. No desk rebuild.",
+    cliHint: "bash scripts/autonomous_daily.sh YYYY-MM-DD",
+    longRunning: true,
+    estimatedMin: 18,
+    fields: [{ id: "date", label: "Signal date", type: "date", default: todayIso(), required: true }],
+    buildCommand: (p, root) => ({
+      argv: [`${root}/scripts/autonomous_daily.sh`, String(p.date || todayIso())],
+      cwd: root,
+    }),
+    resultLinks: (p) => [
+      { label: "Overview (BUY/WATCH)", href: `/research?date=${p.date || todayIso()}` },
+      { label: "Chief brief", href: "/research/chief" },
+      { label: "Backtest registry", href: "/research/backtests" },
+    ],
+  },
+  {
+    id: "desk_build",
+    category: "daily",
+    title: "Rebuild Trading Desk",
+    description: "Refresh market health + BUY/WATCH candidates from master_pilot for a signal date.",
+    cliHint: "./bin/mts desk build --date YYYY-MM-DD",
+    longRunning: false,
+    estimatedMin: 1,
+    fields: [{ id: "date", label: "Signal date", type: "date", default: todayIso(), required: true }],
+    buildCommand: (p) => mtsCli(["desk", "build", "--date", String(p.date || todayIso())]),
+    resultLinks: () => [{ label: "Trading Desk", href: "/desk" }],
+  },
+  {
     id: "daily",
     category: "daily",
     title: "Daily pipeline",
@@ -104,21 +162,50 @@ export const WORKFLOWS: WorkflowDef[] = [
   {
     id: "unified",
     category: "backtest",
-    title: "Unified master pilot",
-    description: "All halal sectors in parallel → merged master_pilot.json for one signal date.",
-    cliHint: "./bin/mts unified --date YYYY-MM-DD",
+    title: "Parallel universe backtest",
+    description:
+      "All halal sectors in parallel → merged master_pilot.json. Uses run_master_data_parallel_pilot (technical_recall default).",
+    cliHint: "./bin/mts unified --date YYYY-MM-DD --backtest-signal-profile technical_recall",
     longRunning: true,
-    estimatedMin: 20,
+    estimatedMin: 25,
     fields: [
       { id: "date", label: "Signal date", type: "date", default: ydayIso(), required: true },
-      { id: "eval_days", label: "Eval days", type: "number", default: 15 },
+      {
+        id: "backtest_signal_profile",
+        label: "Signal profile",
+        type: "select",
+        default: "technical_recall",
+        options: [
+          { value: "technical_recall", label: "technical_recall (full stack)" },
+          { value: "phoenix_recall", label: "phoenix_recall" },
+          { value: "enrichment_strict", label: "enrichment_strict (precision)" },
+          { value: "phoenix_watch_bull", label: "phoenix_watch_bull" },
+          { value: "phoenix_buy_only", label: "phoenix_buy_only" },
+        ],
+      },
     ],
-    buildCommand: (p) =>
-      mtsCli(["unified", "--date", String(p.date || ydayIso()), "--eval-days", String(p.eval_days ?? 15)]),
+    buildCommand: (p, root) => {
+      const date = String(p.date || ydayIso());
+      const profile = String(p.backtest_signal_profile || "technical_recall");
+      const py = `${root}/.venv/bin/python`;
+      const pilot = `${root}/scripts/backtests/run_master_data_parallel_pilot.py`;
+      const master = `${root}/data/input/master_data/halal_sector_full_universe.json`;
+      const merged = `${root}/data/output/trading_runs/unified_master_${date}/master_pilot.json`;
+      return {
+        argv: [],
+        cwd: root,
+        shellCommand:
+          `set -a && [ -f "${root}/.env" ] && source "${root}/.env"; set +a; ` +
+          `"${py}" -u "${pilot}" --signal-date "${date}" --master-json "${master}" ` +
+          `--merged-output "${merged}" --backtest-signal-profile "${profile}" ` +
+          `--sector-jobs 11 --workers 8 --period-workers 2 --cleanup-staging && ` +
+          `"${root}/bin/mts" backtest sync`,
+      };
+    },
     resultLinks: (p) => [
-      { label: "Phoenix pilot table", href: "/research/phoenix" },
-      { label: "Backtest registry", href: "/research/backtests" },
-      { label: "Overview", href: `/research?date=${p.date || ydayIso()}` },
+      { label: "Backtest Lab", href: "/backtest-lab" },
+      { label: "Registry drilldown", href: "/research/backtests" },
+      { label: "Phoenix pilot", href: "/research/phoenix" },
     ],
   },
   {
@@ -226,6 +313,53 @@ export const WORKFLOWS: WorkflowDef[] = [
     fields: [],
     buildCommand: () => mtsCli(["backtest", "sync"]),
     resultLinks: () => [{ label: "Backtest registry", href: "/research/backtests" }],
+  },
+  {
+    id: "backtest_lake_campaign",
+    category: "backtest",
+    title: "Run backtest lake campaign",
+    description:
+      "Full halal universe, Phoenix + all strategy agents, technical-only. Leave dates blank for the full default sweep (48 dates, 2024-2025), or scope to a smaller window — e.g. set start/end to just Q1 2025 for a 3-month test. Idempotent — safe to re-run, skips dates already in the lake. ~4-5 min/date.",
+    cliHint: "python scripts/backtests/run_backtest_lake_campaign.py --start-date ... --end-date ...",
+    longRunning: true,
+    estimatedMin: 240,
+    fields: [
+      {
+        id: "start_date",
+        label: "Start date",
+        type: "date",
+        help: "Leave blank for the default 2024-01-01",
+      },
+      {
+        id: "end_date",
+        label: "End date",
+        type: "date",
+        help: "Leave blank for the default 2025-12-31",
+      },
+      {
+        id: "dates_per_month",
+        label: "Dates per month",
+        type: "select",
+        default: "2",
+        options: [
+          { value: "1", label: "1 (the 1st)" },
+          { value: "2", label: "2 (1st and 15th)" },
+          { value: "3", label: "3 (1st, 10th, 20th)" },
+        ],
+      },
+      { id: "force", label: "Re-run dates already in the lake", type: "checkbox", default: false },
+    ],
+    buildCommand: (p, root) => ({
+      argv: [
+        `${root}/scripts/backtests/run_backtest_lake_campaign.py`,
+        ...(p.start_date ? ["--start-date", String(p.start_date)] : []),
+        ...(p.end_date ? ["--end-date", String(p.end_date)] : []),
+        ...(p.dates_per_month ? ["--dates-per-month", String(p.dates_per_month)] : []),
+        ...(p.force ? ["--force"] : []),
+      ],
+      cwd: root,
+    }),
+    resultLinks: () => [{ label: "Backtest Lab", href: "/backtest-lab" }],
   },
   {
     id: "export_signals",

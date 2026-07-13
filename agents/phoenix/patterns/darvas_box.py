@@ -79,7 +79,14 @@ def _detect_darvas_box(
                 pivot_price=round(box_top, 2),
                 confidence=round(conf, 3),
                 vcp_contractions=0,
-                base_depth_pct=round(depth_pct, 2),
+                # base_depth_pct is a 0-1 FRACTION on this model (see vcp.py,
+                # flat_base.py, tight_flag.py: depth_pct = (high-low)/high,
+                # no *100) — risk.py._compute_base_height multiplies it
+                # directly by pivot_price. depth_pct above is 0-100 (used for
+                # this function's own %-scale thresholds), so divide by 100
+                # here to match the shared convention. Do not remove this
+                # division without also updating risk.py.
+                base_depth_pct=round(depth_pct / 100.0, 4),
                 description=(
                     f"Darvas box {box_len}d depth {depth_pct:.1f}% "
                     f"top ${box_top:.2f} bottom ${box_bottom:.2f}."

@@ -35,35 +35,29 @@ Thumbs.db
 # --- Vercel / deploy ---
 .vercel/
 
-# --- Node / Next.js (backtest-dashboard: legacy + apps/) ---
-backtest-dashboard/node_modules/
-apps/backtest-dashboard/node_modules/
-backtest-dashboard/.pnp
-apps/backtest-dashboard/.pnp
-backtest-dashboard/.pnp.*
-apps/backtest-dashboard/.pnp.*
-backtest-dashboard/.yarn/*
-apps/backtest-dashboard/.yarn/*
-!backtest-dashboard/.yarn/patches
-!backtest-dashboard/.yarn/plugins
-!backtest-dashboard/.yarn/releases
-!backtest-dashboard/.yarn/versions
-!apps/backtest-dashboard/.yarn/patches
-!apps/backtest-dashboard/.yarn/plugins
-!apps/backtest-dashboard/.yarn/releases
-!apps/backtest-dashboard/.yarn/versions
-backtest-dashboard/.next/
-apps/backtest-dashboard/.next/
-backtest-dashboard/out/
-apps/backtest-dashboard/out/
-backtest-dashboard/build/
-apps/backtest-dashboard/build/
-backtest-dashboard/coverage/
-apps/backtest-dashboard/coverage/
-backtest-dashboard/.vercel/
-apps/backtest-dashboard/.vercel/
-backtest-dashboard/next-env.d.ts
-apps/backtest-dashboard/next-env.d.ts
+# --- Node / JS (all apps: siraj-ui, backtest-dashboard, future) ---
+node_modules/
+.pnp
+.pnp.*
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/versions
+
+# Next.js
+.next/
+out/
+next-env.d.ts
+
+# Vite / React build
+dist/
+.vite/
+
+# Build / coverage / deploy
+build/
+coverage/
+.vercel/
 *.tsbuildinfo
 npm-debug.log*
 yarn-debug.log*
@@ -90,9 +84,12 @@ start-dev.sh
 # --- Generated data (never commit) ---
 data/output/*
 !data/output/.gitkeep
+data/portfolio/desk_state.json
 data/output/.mts/
 data/archive/*
 !data/archive/.gitkeep
+data/backtest_lake/runs/*
+!data/backtest_lake/runs/.gitkeep
 data/input/polygon_cache/
 data/input/**/_staging_*
 data/output/_staging_*/

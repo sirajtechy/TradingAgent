@@ -130,7 +130,7 @@ def _compute_base_height(
     """
     Derive the 'measured move' height from the pattern.
 
-    For VCP / Flat Base / Tight Flag:
+    For VCP / Flat Base / Tight Flag / Darvas Box:
         base_height = base_depth_pct × pivot_price
         (depth_pct encodes how deep the base was relative to its high)
 
@@ -142,7 +142,7 @@ def _compute_base_height(
     """
     name = pattern.pattern_name
 
-    if name in ("VCP", "Flat Base", "Tight Flag") and pattern.base_depth_pct > 0:
+    if name in ("VCP", "Flat Base", "Tight Flag", "Darvas Box") and pattern.base_depth_pct > 0:
         # base_depth_pct = (high − low) / high  →  height = depth_pct × pivot
         base_height = pattern.base_depth_pct * pattern.pivot_price
 

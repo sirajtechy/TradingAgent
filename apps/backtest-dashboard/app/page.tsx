@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 
-/** Research Lab is the default dashboard (legacy home archived under archive/legacy-dashboard/). */
+/** Backtest Lab is the default home — precision/recall is the first question. */
 export default function Home() {
-  redirect("/research");
+  redirect("/backtest-lab");
 }

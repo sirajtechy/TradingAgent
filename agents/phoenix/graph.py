@@ -5,7 +5,7 @@ Pipeline topology:
   START
     → fetch_data          Node 1: Polygon OHLCV → PhoenixSnapshot
     → apply_hard_filters  Node 2: 200DMA + 52w-low gate (fail-fast on AVOID)
-    → classify_stage      Node 3: Stage 1/2/3/4 (fail-fast if not Stage 2)
+    → classify_stage      Node 3: Stage 1/2/3/4 — scoring input only, no longer a gate
     → detect_patterns     Node 4: VCP / Flat Base / Tight Flag / Shakeout / Pullback
     → evaluate_entry      Node 5: 4 entry type mappers + entry price
     → compute_risk        Node 6: LOC stop / targets / R/R / position size
@@ -15,11 +15,19 @@ Pipeline topology:
 
 Fail-fast exits (via conditional edges):
   apply_hard_filters → render_report (AVOID) if hard filter fails
-  classify_stage     → render_report (WATCH/AVOID) if stage2_only and not Stage 2
 
-The pipeline never raises on expected exits — HardFilterRejected and
-StageFilterRejected are caught inside the nodes and stored in state so
-render_report can produce a complete (partial) PhoenixSignal.
+2026-07-13 refactor: Stage 1/3/4 tickers used to skip pattern/entry/risk
+computation entirely and have their score-derived signal forcibly overwritten
+to WATCH/AVOID — meaning the WATCH tier (which the backtest lake showed
+carries the real precision edge) had no entry price, stop, or target. Stage
+is now purely a scoring input (weight_stage in PhoenixSettings); every
+ticker that passes the two hard filters gets a full pattern/entry/risk
+evaluation and a signal driven by score alone.
+
+The pipeline never raises on expected exits — HardFilterRejected is caught
+inside apply_hard_filters_node and stored in state so render_report can
+produce a complete (partial) PhoenixSignal. StageFilterRejected is defined
+for backward compatibility but is no longer raised by this graph.
 """
 
 from __future__ import annotations
@@ -206,10 +214,9 @@ def build_graph(
 
         stg = classify_stage(snap, cfg)
 
-        # Fail-fast if stage2_only and not Stage 2
-        if cfg.stage2_only and stg.stage != 2:
-            return {"stage": stg, "stage_exit": True, "early_exit": True}
-
+        # Stage is a scoring input (weight_stage), not a hard gate: every
+        # stock that passes the two hard filters gets pattern/entry/risk
+        # computed and a signal driven by score, regardless of stage.
         return {"stage": stg, "stage_exit": False}
 
     # ── Node 4: detect_patterns ────────────────────────────────────────────
@@ -278,11 +285,10 @@ def build_graph(
         signal   = state.get("signal") or "AVOID"
         warnings = state.get("warnings") or []
 
-        # Override signal for hard/stage filter exits
+        # Hard filter failure always means AVOID — the two hard filters remain
+        # true gates. Stage no longer overrides the score-derived signal.
         if not state.get("hard_filter_passed", True):
             signal = "AVOID"
-        elif state.get("stage_exit"):
-            signal = "WATCH" if stg.stage == 1 else "AVOID"
 
         ext_guard: Optional[Dict[str, Any]] = None
         ext_warnings: List[str] = list(warnings)
@@ -337,9 +343,11 @@ def build_graph(
         {"classify_stage": "classify_stage", "render_report": "render_report"},
     )
 
-    # ── Conditional: stage filter fail-fast ────────────────────────────────
-    # Stage exits still go through build_score so the caller gets a
-    # meaningful partial score (e.g. DELL Stage 1 shows 35/100 not 0).
+    # ── Conditional: only a missing snapshot skips straight to scoring ────
+    # classify_stage_node no longer sets stage_exit for Stage 1/3/4 — stage
+    # is a scoring input now, so every ticker that reaches this node (i.e.
+    # passed the hard filters) always proceeds to pattern/entry/risk. The
+    # build_score branch only fires if snap is somehow missing here.
     def _after_stage(state: PhoenixState) -> str:
         return "build_score" if state.get("stage_exit") else "detect_patterns"
 

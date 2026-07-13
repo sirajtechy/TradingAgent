@@ -21,6 +21,8 @@ from typing import List, Optional
 
 ROOT = Path(__file__).resolve().parent.parent
 DASHBOARD_DIR = ROOT / "apps" / "backtest-dashboard"
+SIRAJ_API_DIR = ROOT / "apps" / "siraj-api"
+SIRAJ_UI_DIR = ROOT / "apps" / "siraj-ui"
 LOG_DIR = ROOT / "data" / "output" / "trading_runs" / "logs"
 PID_DIR = ROOT / "data" / "output" / ".mts"
 
@@ -99,8 +101,11 @@ def _kill_port_listeners(port: int) -> None:
 
 def _start_dashboard_background(port: int) -> None:
     if _port_open(port):
-        print(f"Dashboard already listening on http://localhost:{port}")
-        return
+        pid = _read_pid(port)
+        if pid:
+            _kill_pid(pid)
+            _clear_pid(port)
+        _kill_port_listeners(port)
     if not DASHBOARD_DIR.is_dir():
         raise SystemExit(f"Dashboard not found: {DASHBOARD_DIR}")
     LOG_DIR.mkdir(parents=True, exist_ok=True)
@@ -158,6 +163,96 @@ def cmd_stop(args: argparse.Namespace) -> int:
     _kill_port_listeners(port)
     print(f"Stopped dashboard on port {port}")
     return 0
+
+
+def _siraj_pid_file(name: str) -> Path:
+    PID_DIR.mkdir(parents=True, exist_ok=True)
+    return PID_DIR / f"siraj-{name}.pid"
+
+
+def _start_siraj_api_background(port: int = 8000) -> None:
+    if _port_open(port):
+        pid_path = _siraj_pid_file(f"api-{port}")
+        if pid_path.is_file():
+            try:
+                _kill_pid(int(pid_path.read_text().strip()))
+            except (OSError, ValueError):
+                pass
+            pid_path.unlink(missing_ok=True)
+        _kill_port_listeners(port)
+    if not SIRAJ_API_DIR.is_dir():
+        raise SystemExit(f"Siraj API not found: {SIRAJ_API_DIR}")
+    log_path = LOG_DIR / f"siraj-api-{port}.log"
+    py = _python()
+    with open(log_path, "a", encoding="utf-8") as logf:
+        proc = subprocess.Popen(
+            [py, "-m", "uvicorn", "main:app", "--host", "0.0.0.0", "--port", str(port)],
+            cwd=str(SIRAJ_API_DIR),
+            stdout=logf,
+            stderr=subprocess.STDOUT,
+            env={**os.environ, "PYTHONPATH": str(ROOT)},
+            start_new_session=True,
+        )
+    _siraj_pid_file(f"api-{port}").write_text(str(proc.pid))
+    for _ in range(20):
+        if _port_open(port):
+            print(f"Siraj API → http://localhost:{port}/docs")
+            return
+        time.sleep(0.25)
+    print(f"Siraj API starting (pid {proc.pid}); log: {log_path}")
+
+
+def _start_siraj_ui_background(port: int = 5173) -> None:
+    if _port_open(port):
+        print(f"Siraj UI already on http://localhost:{port}")
+        return
+    if not SIRAJ_UI_DIR.is_dir():
+        raise SystemExit(f"Siraj UI not found: {SIRAJ_UI_DIR}")
+    log_path = LOG_DIR / f"siraj-ui-{port}.log"
+    with open(log_path, "a", encoding="utf-8") as logf:
+        proc = subprocess.Popen(
+            ["npm", "run", "dev", "--", "--port", str(port)],
+            cwd=str(SIRAJ_UI_DIR),
+            stdout=logf,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+        )
+    _siraj_pid_file(f"ui-{port}").write_text(str(proc.pid))
+    for _ in range(40):
+        if _port_open(port):
+            print(f"Siraj UI  → http://localhost:{port}")
+            return
+        time.sleep(0.25)
+    print(f"Siraj UI starting (pid {proc.pid}); log: {log_path}")
+
+
+def cmd_siraj(args: argparse.Namespace) -> int:
+    sub = getattr(args, "siraj_cmd", None)
+    if sub == "stop":
+        for pf in PID_DIR.glob("siraj-*.pid"):
+            try:
+                _kill_pid(int(pf.read_text().strip()))
+            except (OSError, ValueError):
+                pass
+            pf.unlink(missing_ok=True)
+        _kill_port_listeners(int(args.api_port))
+        _kill_port_listeners(int(args.ui_port))
+        print("Stopped Siraj 2.0")
+        return 0
+    if sub == "dev":
+        if args.background:
+            _start_siraj_api_background(int(args.api_port))
+            _start_siraj_ui_background(int(args.ui_port))
+            print("\nOpen http://localhost:{0} — Siraj 2.0".format(args.ui_port))
+            return 0
+        # Foreground: API in background thread, UI in foreground
+        _start_siraj_api_background(int(args.api_port))
+        print(f"Starting Siraj UI on http://localhost:{args.ui_port}")
+        return subprocess.call(
+            ["npm", "run", "dev", "--", "--port", str(args.ui_port)],
+            cwd=str(SIRAJ_UI_DIR),
+        )
+    raise SystemExit("Unknown siraj subcommand")
 
 
 def _pipeline_argv(command: str, args: argparse.Namespace) -> List[str]:
@@ -231,6 +326,8 @@ def _pipeline_argv(command: str, args: argparse.Namespace) -> List[str]:
                 str(args.period_workers),
             ]
         )
+        if getattr(args, "backtest_signal_profile", None):
+            base.extend(["--backtest-signal-profile", args.backtest_signal_profile])
     elif command == "daily":
         base.extend(["--signal-date", args.date, "--eval-days", str(args.eval_days)])
         if args.no_export_buy:
@@ -450,6 +547,76 @@ def cmd_context(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_desk(args: argparse.Namespace) -> int:
+    from pipelines.desk import (
+        build_backtest_lake_summary,
+        build_candidates,
+        build_desk_day,
+        build_market_health,
+    )
+    from pipelines.desk_planner import build_journal_scorecard, build_positions_board, compute_trade_plan
+    from pipelines.desk_store import close_position, load_state, open_position
+
+    if args.desk_cmd == "health":
+        payload = build_market_health(as_of=args.date)
+        print(json.dumps(payload, indent=2))
+        return 0
+    if args.desk_cmd == "backtest-lake":
+        payload = build_backtest_lake_summary()
+        print(json.dumps(payload, indent=2))
+        return 0
+    if args.desk_cmd == "candidates":
+        payload = build_candidates(args.date, trade_focus=not args.all_watch)
+        print(json.dumps(payload, indent=2))
+        return 0 if payload.get("ok", True) else 1
+    if args.desk_cmd == "build":
+        payload = build_desk_day(args.date, trade_focus=not args.all_watch)
+        print(json.dumps(payload, indent=2))
+        return 0 if payload.get("ok", True) else 1
+    if args.desk_cmd == "plan":
+        payload = compute_trade_plan(
+            args.ticker,
+            args.date,
+            account_size=args.account,
+            risk_pct=args.risk_pct,
+        )
+        print(json.dumps(payload, indent=2))
+        return 0 if payload.get("ok", True) else 1
+    if args.desk_cmd == "positions":
+        sub = getattr(args, "positions_cmd", None)
+        if sub == "list":
+            print(json.dumps(build_positions_board(), indent=2))
+            return 0
+        if sub == "open":
+            payload = open_position(
+                ticker=args.ticker,
+                shares=args.shares,
+                entry_price=args.entry,
+                stop_price=args.stop,
+                target_price=args.target,
+                signal_date=args.date or date.today().isoformat(),
+                thesis=args.thesis or "",
+                sector=args.sector or "",
+            )
+            print(json.dumps(payload, indent=2))
+            return 0 if payload.get("ok", True) else 1
+        if sub == "close":
+            payload = close_position(
+                args.id,
+                exit_price=args.exit,
+                exit_reason=args.reason or "manual",
+                notes=args.notes or "",
+            )
+            print(json.dumps(payload, indent=2))
+            return 0 if payload.get("ok", True) else 1
+        print(json.dumps(load_state(), indent=2))
+        return 0
+    if args.desk_cmd == "journal":
+        print(json.dumps(build_journal_scorecard(), indent=2))
+        return 0
+    return 2
+
+
 def cmd_loop(args: argparse.Namespace) -> int:
     py = _python()
     if args.loop_cmd == "cycle":
@@ -560,6 +727,18 @@ def build_parser() -> argparse.ArgumentParser:
         help="Start in background (for lab / scripts)",
     )
     pd.set_defaults(func=cmd_dashboard)
+
+    psj = sub.add_parser("siraj", help="Siraj 2.0 UI + API (FastAPI + React)")
+    psj_sub = psj.add_subparsers(dest="siraj_cmd", required=True)
+    psj_dev = psj_sub.add_parser("dev", help="Start Siraj API + UI")
+    psj_dev.add_argument("--api-port", type=int, default=8000)
+    psj_dev.add_argument("--ui-port", type=int, default=5173)
+    psj_dev.add_argument("--background", "-b", action="store_true")
+    psj_dev.set_defaults(func=cmd_siraj)
+    psj_stop = psj_sub.add_parser("stop", help="Stop Siraj 2.0 processes")
+    psj_stop.add_argument("--api-port", type=int, default=8000)
+    psj_stop.add_argument("--ui-port", type=int, default=5173)
+    psj_stop.set_defaults(func=cmd_siraj, siraj_cmd="stop")
 
     pbtreg = sub.add_parser("backtest", help="Backtest registry — sync labeled runs to SQLite")
     pbtreg_sub = pbtreg.add_subparsers(dest="backtest_cmd", required=True)
@@ -767,6 +946,12 @@ def build_parser() -> argparse.ArgumentParser:
     pu.add_argument("--sector-jobs", type=int, default=11)
     pu.add_argument("--workers", type=int, default=8)
     pu.add_argument("--period-workers", type=int, default=2)
+    pu.add_argument(
+        "--backtest-signal-profile",
+        default="technical_recall",
+        choices=["enrichment_strict", "phoenix_watch_bull", "phoenix_recall", "technical_recall", "phoenix_buy_only"],
+        help="Confusion-matrix signal profile (default technical_recall)",
+    )
     pu.set_defaults(func=cmd_unified)
 
     pday = sub.add_parser("daily", help="Daily pipeline (unified + BUY excel + notify)")
@@ -823,6 +1008,51 @@ def build_parser() -> argparse.ArgumentParser:
     pag.add_argument("--date", default=None, metavar="YYYY-MM-DD")
     pag.add_argument("--envelope-only", action="store_true", help="Print envelope JSON only")
     pag.set_defaults(func=cmd_agent)
+
+    pdesk = sub.add_parser("desk", help="Trading Desk data — market health + signal track record")
+    pdesk_sub = pdesk.add_subparsers(dest="desk_cmd", required=True)
+    pdh = pdesk_sub.add_parser("health", help="Write data/output/desk/market_health.json (regime + context + track record)")
+    pdh.add_argument("--date", default=None, metavar="YYYY-MM-DD", help="As-of date (default today)")
+    pdh.set_defaults(func=cmd_desk)
+    pdbl = pdesk_sub.add_parser("backtest-lake", help="Write confusion matrix + precision/recall/F1 from data/backtest_lake/runs/")
+    pdbl.set_defaults(func=cmd_desk)
+    pdc = pdesk_sub.add_parser("candidates", help="Write data/output/desk/candidates_<date>.json from master_pilot")
+    pdc.add_argument("--date", default=None, metavar="YYYY-MM-DD", help="Signal date (default today)")
+    pdc.add_argument("--all-watch", action="store_true", help="Include low-score WATCH names")
+    pdc.set_defaults(func=cmd_desk)
+    pdb = pdesk_sub.add_parser("build", help="Write market_health + candidates JSON for Trading Desk home")
+    pdb.add_argument("--date", default=None, metavar="YYYY-MM-DD", help="Signal date (default today)")
+    pdb.add_argument("--all-watch", action="store_true", help="Include low-score WATCH names")
+    pdb.set_defaults(func=cmd_desk)
+    pdp = pdesk_sub.add_parser("plan", help="Trade planner — position size for a candidate ticker")
+    pdp.add_argument("--ticker", required=True)
+    pdp.add_argument("--date", default=None, metavar="YYYY-MM-DD")
+    pdp.add_argument("--account", type=float, default=None, help="Account size override")
+    pdp.add_argument("--risk-pct", type=float, default=None, help="Risk per trade (default 0.01)")
+    pdp.set_defaults(func=cmd_desk)
+    pdpos = pdesk_sub.add_parser("positions", help="Open positions board")
+    pdpos_sub = pdpos.add_subparsers(dest="positions_cmd")
+    pdpos_list = pdpos_sub.add_parser("list", help="List open positions with exit advice")
+    pdpos_list.set_defaults(func=cmd_desk, desk_cmd="positions", positions_cmd="list")
+    pdpos_open = pdpos_sub.add_parser("open", help="Record a new open position")
+    pdpos_open.add_argument("--ticker", required=True)
+    pdpos_open.add_argument("--shares", type=float, required=True)
+    pdpos_open.add_argument("--entry", type=float, required=True)
+    pdpos_open.add_argument("--stop", type=float, default=None)
+    pdpos_open.add_argument("--target", type=float, default=None)
+    pdpos_open.add_argument("--date", default=None, metavar="YYYY-MM-DD")
+    pdpos_open.add_argument("--thesis", default="")
+    pdpos_open.add_argument("--sector", default="")
+    pdpos_open.set_defaults(func=cmd_desk, desk_cmd="positions", positions_cmd="open")
+    pdpos_close = pdpos_sub.add_parser("close", help="Close an open position into journal")
+    pdpos_close.add_argument("--id", required=True, help="Position id")
+    pdpos_close.add_argument("--exit", type=float, required=True, help="Exit price")
+    pdpos_close.add_argument("--reason", default="manual")
+    pdpos_close.add_argument("--notes", default="")
+    pdpos_close.set_defaults(func=cmd_desk, desk_cmd="positions", positions_cmd="close")
+    pdpos.set_defaults(func=cmd_desk, desk_cmd="positions", positions_cmd="list")
+    pdj = pdesk_sub.add_parser("journal", help="Closed trades scorecard")
+    pdj.set_defaults(func=cmd_desk)
 
     pctx = sub.add_parser("context", help="Run session agents (macro + market_summary) → JSON cache")
     pctx.add_argument("--date", default=None, metavar="YYYY-MM-DD")

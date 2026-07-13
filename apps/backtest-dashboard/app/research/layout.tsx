@@ -2,47 +2,24 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import {
-  BarChart3,
-  Crosshair,
-  Grid3X3,
-  Home,
-  Layers,
-  Microscope,
-  ShieldCheck,
-  ShoppingCart,
-  Table2,
-  Zap,
-  Crown,
-} from "lucide-react";
+import { Crosshair, Crown, Microscope, ShieldCheck, ShoppingCart, Table2 } from "lucide-react";
+import { AppNav } from "../components/AppNav";
 
-const NAV = [
-  { href: "/research/console", label: "Command Center", icon: Zap, color: "text-amber-400" },
-  { href: "/research", label: "Overview", icon: Home, exact: true },
-  {
-    href: "/research/chief",
-    label: "Chief of Staff",
-    icon: Crown,
-    color: "text-amber-400",
-  },
-  { href: "/research/backtests", label: "Technical backtest", icon: Grid3X3, color: "text-emerald-400" },
-  {
-    href: "/research/backtests/verify",
-    label: "Polygon verify",
-    icon: ShieldCheck,
-    color: "text-cyan-400",
-  },
-  { href: "/research/phoenix", label: "Phoenix pilot", icon: Table2, color: "text-indigo-400" },
-  { href: "/research/analyze", label: "Deep analyze", icon: Microscope, color: "text-indigo-400" },
-  {
-    href: "/research/analyze/watchlist",
-    label: "BUY/WATCH dive",
-    icon: ShoppingCart,
-    color: "text-emerald-400",
-  },
-  { href: "/research/signals", label: "Signals export", icon: Crosshair, color: "text-emerald-400" },
-  { href: "/research/portfolio", label: "Portfolio", icon: BarChart3, color: "text-teal-400" },
-  { href: "/research/runs", label: "Trading runs", icon: Layers, color: "text-amber-400" },
+// Everything here is a debug / niche deep-dive tool, not a daily destination —
+// Trading Desk, Backtest Lab, and Command Center (in AppNav above) cover the
+// actual daily workflow. "Overview" and "Backtest Simulator" (the $200k
+// hypothetical allocation tool) were removed entirely: Overview duplicated
+// Trading Desk's candidates with staler data, and Backtest Simulator has
+// nothing to do with the strategy-precision work everything else here is
+// about. Backtest Simulator is still reachable directly at /research/portfolio
+// if needed — just not advertised.
+const DEEP_DIVE_TOOLS = [
+  { href: "/research/chief", label: "Chief of Staff", icon: Crown },
+  { href: "/research/phoenix", label: "Phoenix pilot", icon: Table2 },
+  { href: "/research/analyze", label: "Deep analyze", icon: Microscope, exact: true },
+  { href: "/research/analyze/watchlist", label: "BUY/WATCH dive", icon: ShoppingCart },
+  { href: "/research/signals", label: "Signals export", icon: Crosshair },
+  { href: "/research/backtests/verify", label: "Polygon verify", icon: ShieldCheck },
 ];
 
 export default function ResearchLayout({ children }: { children: React.ReactNode }) {
@@ -57,21 +34,20 @@ export default function ResearchLayout({ children }: { children: React.ReactNode
               R
             </div>
             <div>
-              <div className="font-semibold text-sm">Research Lab</div>
-              <div className="text-[10px] text-[var(--text-dim)]">MyTradingSpace</div>
+              <div className="font-semibold text-sm">MyTradingSpace</div>
+              <div className="text-[10px] text-[var(--text-dim)]">Deep Dive tools</div>
             </div>
           </div>
         </div>
-        <nav className="flex-1 p-2 space-y-0.5">
-          {NAV.map((item) => {
-            let active: boolean;
-            if (item.exact) {
-              active = pathname === item.href;
-            } else if (item.href === "/research/analyze") {
-              active = pathname === "/research/analyze";
-            } else {
-              active = pathname === item.href || pathname.startsWith(`${item.href}/`);
-            }
+        <AppNav />
+        <div className="px-3 pt-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-dim)]/70">
+          Deep Dive tools
+        </div>
+        <nav className="p-2 space-y-0.5">
+          {DEEP_DIVE_TOOLS.map((item) => {
+            const active = item.exact
+              ? pathname === item.href
+              : pathname === item.href || pathname.startsWith(`${item.href}/`);
             return (
               <Link
                 key={item.href}
@@ -82,26 +58,12 @@ export default function ResearchLayout({ children }: { children: React.ReactNode
                     : "text-[var(--text-dim)] hover:text-[var(--text)] hover:bg-[var(--bg)]"
                 }`}
               >
-                <item.icon size={16} className={active ? "text-emerald-400" : item.color} />
+                <item.icon size={16} className={active ? "text-emerald-400" : undefined} />
                 {item.label}
               </Link>
             );
           })}
         </nav>
-        <div className="p-3 border-t border-[var(--border)] text-[10px] text-[var(--text-dim)] space-y-1">
-          <div>
-            <code className="text-emerald-400/80">Command Center → run all</code>
-          </div>
-          <div>
-            <code className="text-emerald-400/80">./bin/mts daily</code>
-          </div>
-          <div>
-            <code className="text-emerald-400/80">./bin/mts export</code>
-          </div>
-          <div>
-            <code className="text-emerald-400/80">./bin/mts backtest sync</code>
-          </div>
-        </div>
       </aside>
       <main className="flex-1 overflow-y-auto">{children}</main>
     </div>

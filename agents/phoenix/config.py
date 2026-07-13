@@ -44,12 +44,26 @@ class PhoenixSettings:
     above_200dma_required: bool = True
     """Price must be above the 200-day SMA; fail-fast if not."""
 
-    above_52w_low_pct: float = 0.50
-    """Price must be at least 50% above the 52-week low."""
+    above_52w_low_pct: float = 0.30
+    """
+    Price must be at least 30% above the 52-week low — the standard SEPA/
+    Minervini trend-template threshold. Was 0.50 until 2026-07-13; that was
+    stricter than agents/strategies/minervini/trend_template.py's own
+    independent check (pct_above_low >= 30.0), so the Phoenix hard filter
+    could reject a stock Minervini's own logic would have accepted, before
+    Minervini ever got a chance to run.
+    """
 
-    # ── Stage gate ────────────────────────────────────────────────────────
-    stage2_only: bool = True
-    """Skip Stage 1, 3, and 4; only trade Stage 2 momentum stocks."""
+    # ── Stage classification ──────────────────────────────────────────────
+    stage2_only: bool = False
+    """
+    Deprecated as of 2026-07-13: no longer enforced by agents/phoenix/graph.py.
+    Stage is now a scoring input only (see weight_stage) — every ticker that
+    passes the two hard filters gets pattern/entry/risk computed and a signal
+    driven by score, regardless of stage. Kept for backward compatibility with
+    any external code that still reads this field; changing it has no effect
+    on the graph's routing.
+    """
 
     # ── Stage 2 slope sensitivity ─────────────────────────────────────────
     ma_slope_threshold_pct: float = 0.3

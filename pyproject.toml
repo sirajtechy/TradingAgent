@@ -22,6 +22,9 @@ dev = [
   "pytest>=8.4.0",
   "pyyaml>=6.0",
 ]
+broker = [
+  "ib_insync>=0.9.86",  # read-only IB Gateway/TWS position feed for the Trading Desk
+]
 
 [project.scripts]
 fundamental-agent = "agents.fundamental.cli:main"

@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   Loader2,
   Play,
+  Square,
   Terminal,
   XCircle,
   Zap,
@@ -43,7 +44,7 @@ type Job = {
   id: string;
   workflowId: string;
   title: string;
-  status: "queued" | "running" | "success" | "failed";
+  status: "queued" | "running" | "success" | "failed" | "cancelled";
   command: string;
   startedAt: string;
   finishedAt?: string;
@@ -61,7 +62,10 @@ const CATEGORY_STYLES: Record<string, string> = {
   system: "border-zinc-500/30 bg-zinc-500/5",
 };
 
-const QUICK_IDS = ["daily", "backtest_sync", "export_signals", "analyze_watchlist"];
+// Only the essentials for daily ops + backtesting — everything else lives
+// behind "Show all tools" below so opening Command Center isn't a wall of
+// 14 cards. Nothing was deleted, just de-prioritized.
+const QUICK_IDS = ["daily_ops_full", "backtest_lake_campaign", "backtest_sync"];
 
 function defaultValues(fields: WorkflowField[]): Record<string, unknown> {
   const out: Record<string, unknown> = {};
@@ -92,6 +96,13 @@ function JobStatusBadge({ status }: { status: Job["status"] }) {
     return (
       <span className="inline-flex items-center gap-1 text-xs text-red-400">
         <XCircle size={12} /> Failed
+      </span>
+    );
+  }
+  if (status === "cancelled") {
+    return (
+      <span className="inline-flex items-center gap-1 text-xs text-amber-400">
+        <Square size={10} fill="currentColor" /> Stopped
       </span>
     );
   }
@@ -202,6 +213,8 @@ export default function CommandCenterPage() {
   const [runningIds, setRunningIds] = useState<Set<string>>(new Set());
   const [err, setErr] = useState<string | null>(null);
   const [completedBanner, setCompletedBanner] = useState<Job | null>(null);
+  const [stoppingJobId, setStoppingJobId] = useState<string | null>(null);
+  const [showAllTools, setShowAllTools] = useState(false);
 
   const loadCatalog = useCallback(() => {
     fetch("/api/control/catalog")
@@ -259,6 +272,27 @@ export default function CommandCenterPage() {
     return () => clearInterval(t);
   }, [activeJobId, router]);
 
+  const stopJob = async (jobId: string) => {
+    setStoppingJobId(jobId);
+    setErr(null);
+    try {
+      const r = await fetch(`/api/control/jobs/${jobId}/stop`, { method: "POST" });
+      const d = await r.json();
+      if (!d.ok) throw new Error(d.error || "Stop failed");
+      const stopped = d.job as Job;
+      setJobs((prev) => [stopped, ...prev.filter((j) => j.id !== stopped.id)]);
+      setRunningIds((s) => {
+        const n = new Set(s);
+        n.delete(stopped.workflowId);
+        return n;
+      });
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Stop failed");
+    } finally {
+      setStoppingJobId(null);
+    }
+  };
+
   const runWorkflow = async (workflowId: string, params: Record<string, unknown>) => {
     setErr(null);
     setCompletedBanner(null);
@@ -297,7 +331,10 @@ export default function CommandCenterPage() {
   const activeJob = jobs.find((j) => j.id === activeJobId) ?? jobs[0];
 
   return (
-    <div className="p-6 max-w-[1400px] mx-auto space-y-6 pb-24">
+    <div className="p-6 max-w-[1400px] mx-auto space-y-6 pb-80">
+      {/* pb-80: the fixed job panel below can grow up to ~270px tall (status
+          row + max-h-48 log preview) once a job is selected — pb-24 wasn't
+          enough and hid the Run button on any card with several fields. */}
       <header className="flex flex-wrap items-start gap-4">
         <div>
           <h1 className="text-2xl font-semibold flex items-center gap-2">
@@ -361,32 +398,45 @@ export default function CommandCenterPage() {
       </section>
 
       <section>
-        <div className="flex flex-wrap gap-2 mb-4">
-          {categories.map((c) => (
-            <button
-              key={c.id}
-              type="button"
-              onClick={() => setActiveCategory(c.id)}
-              className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${
-                activeCategory === c.id
-                  ? "bg-emerald-500/20 border-emerald-500/50 text-emerald-200"
-                  : "border-[var(--border)] text-[var(--text-dim)] hover:text-white"
-              }`}
-            >
-              {c.label}
-            </button>
-          ))}
-        </div>
-        <div className="grid md:grid-cols-2 gap-4">
-          {filtered.map((w) => (
-            <WorkflowCard
-              key={w.id}
-              workflow={w}
-              onRun={runWorkflow}
-              running={runningIds.has(w.id)}
-            />
-          ))}
-        </div>
+        <button
+          type="button"
+          onClick={() => setShowAllTools((v) => !v)}
+          className="text-sm text-[var(--text-dim)] hover:text-white flex items-center gap-1"
+        >
+          {showAllTools ? "Hide" : "Show"} all tools ({workflows.length})
+          <span className={`transition-transform ${showAllTools ? "rotate-180" : ""}`}>▾</span>
+        </button>
+
+        {showAllTools && (
+          <div className="mt-4">
+            <div className="flex flex-wrap gap-2 mb-4">
+              {categories.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => setActiveCategory(c.id)}
+                  className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${
+                    activeCategory === c.id
+                      ? "bg-emerald-500/20 border-emerald-500/50 text-emerald-200"
+                      : "border-[var(--border)] text-[var(--text-dim)] hover:text-white"
+                  }`}
+                >
+                  {c.label}
+                </button>
+              ))}
+            </div>
+            <div className="grid md:grid-cols-2 gap-4">
+              {filtered.map((w) => (
+                <WorkflowCard
+                  key={w.id}
+                  workflow={w}
+                  onRun={runWorkflow}
+                  running={runningIds.has(w.id)}
+                />
+              ))}
+            </div>
+          </div>
+        )}
       </section>
 
       {/* Job panel — fixed bottom */}
@@ -419,6 +469,21 @@ export default function CommandCenterPage() {
             <div className="min-h-[80px]">
               <div className="flex flex-wrap items-center gap-2 mb-1">
                 <JobStatusBadge status={activeJob.status} />
+                {activeJob.status === "running" && (
+                  <button
+                    type="button"
+                    onClick={() => stopJob(activeJob.id)}
+                    disabled={stoppingJobId === activeJob.id}
+                    className="inline-flex items-center gap-1 rounded bg-red-600/80 hover:bg-red-500 disabled:opacity-50 px-2 py-0.5 text-[10px] text-white"
+                  >
+                    {stoppingJobId === activeJob.id ? (
+                      <Loader2 size={10} className="animate-spin" />
+                    ) : (
+                      <Square size={10} fill="currentColor" />
+                    )}
+                    Stop
+                  </button>
+                )}
                 <code className="text-[10px] text-[var(--text-dim)] truncate flex-1">{activeJob.command}</code>
                 {activeJob.status === "success" &&
                   activeJob.resultLinks.map((link) => (
@@ -431,7 +496,7 @@ export default function CommandCenterPage() {
                     </Link>
                   ))}
               </div>
-              <pre className="text-[10px] font-mono text-[var(--text-dim)] max-h-20 overflow-auto whitespace-pre-wrap bg-black/30 rounded p-2">
+              <pre className="text-[10px] font-mono text-[var(--text-dim)] max-h-48 overflow-auto whitespace-pre-wrap bg-black/30 rounded p-2">
                 {activeJob.logTail || "(waiting for output…)"}
               </pre>
             </div>

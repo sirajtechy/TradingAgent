@@ -133,11 +133,21 @@ export default function PortfolioResearchPage() {
         </h1>
       </div>
 
+      <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-200">
+        <strong>This is a theoretical backtest simulation</strong> — a hypothetical allocation book
+        run against a configurable budget, not your real IB account. For your actual holdings, live
+        prices, and P&amp;L, see{" "}
+        <Link href="/desk" className="underline hover:text-amber-100">
+          Trading Desk
+        </Link>
+        .
+      </div>
+
       <p className="text-sm text-[var(--text-dim)]">
-        Backtest:{" "}
+        Historical backtest:{" "}
         <code className="text-emerald-400/90">./bin/mts portfolio backtest --start 2024-01-01 --end YYYY-MM-DD</code>
         {" · "}
-        Live book:{" "}
+        Simulated allocation:{" "}
         <code className="text-emerald-400/90">./bin/mts portfolio allocate --budget 200000 --full-agents</code>
       </p>
 
