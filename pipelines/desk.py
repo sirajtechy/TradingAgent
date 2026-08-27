@@ -121,12 +121,25 @@ def signal_track_record(runs_dir: Optional[Path] = None) -> Dict[str, Any]:
     confusion_matrix blocks (pre-2026-07-07 ones erased false positives, and
     full_enrichment-mode runs often leave by_agent empty).
 
+    phoenix_buy / phoenix_buy_watch are derived from each row's raw
+    phoenix_score against the CURRENT PhoenixSettings thresholds — not from
+    the phoenix_signal string frozen into the file at generation time. A
+    lake row generated under buy_threshold=70 still carries a usable score;
+    re-deriving here means a later threshold change (e.g. 70->65) is
+    reflected immediately, with no backtest re-run, and stays consistent
+    with pipelines/lake_sweep.py's threshold sweep (same re-bucketing logic).
+    Only technical_bullish still reads its frozen field — that signal isn't
+    a function of the Phoenix score/threshold at all.
+
     Every scanned ticker with a resolved target_hit label counts, not just the
     BUY/WATCH-flagged ones, so precision AND recall are both computable —
     matches TSP's regime-aware confusion-matrix methodology.
     """
     from datetime import timedelta
 
+    from agents.phoenix.config import PhoenixSettings
+
+    settings = PhoenixSettings()
     runs_dir = runs_dir or TRADING_RUNS_DIR
     tiers = {
         "phoenix_buy": _empty_bucket(),
@@ -164,9 +177,11 @@ def signal_track_record(runs_dir: Optional[Path] = None) -> Dict[str, Any]:
             hit = bool(r.get("target_hit"))
             base[1] += 1
             base[0] += int(hit)
-            px = r.get("phoenix_signal")
-            _accumulate(tiers["phoenix_buy"], px == "BUY", hit)
-            _accumulate(tiers["phoenix_buy_watch"], px in ("BUY", "WATCH"), hit)
+            score = r.get("phoenix_score")
+            is_buy = score is not None and score >= settings.buy_threshold
+            is_watch_or_buy = score is not None and score >= settings.watch_threshold
+            _accumulate(tiers["phoenix_buy"], is_buy, hit)
+            _accumulate(tiers["phoenix_buy_watch"], is_watch_or_buy, hit)
             _accumulate(
                 tiers["technical_bullish"],
                 (r.get("technical_signal") or "neutral") == "bullish",
@@ -212,6 +227,123 @@ def signal_track_record(runs_dir: Optional[Path] = None) -> Dict[str, Any]:
             "ticker with a resolved target, not just the flagged signals — "
             "only fully-elapsed eval windows counted."
         ),
+    }
+
+
+_VALID_TIERS = ("phoenix_buy", "phoenix_buy_watch", "technical_bullish")
+
+
+def _tier_predicates() -> Dict[str, Any]:
+    """
+    Built fresh each call so phoenix_buy/phoenix_buy_watch always reflect the
+    CURRENT PhoenixSettings thresholds, not whatever was true when a lake row
+    was generated — same reasoning as signal_track_record() above. Only
+    technical_bullish reads its frozen field; it isn't a function of the
+    Phoenix score/threshold.
+    """
+    from agents.phoenix.config import PhoenixSettings
+
+    settings = PhoenixSettings()
+    return {
+        "phoenix_buy": lambda r: r.get("phoenix_score") is not None and r["phoenix_score"] >= settings.buy_threshold,
+        "phoenix_buy_watch": lambda r: r.get("phoenix_score") is not None and r["phoenix_score"] >= settings.watch_threshold,
+        "technical_bullish": lambda r: (r.get("technical_signal") or "neutral") == "bullish",
+    }
+
+
+def build_lake_tier_breakdown(
+    *,
+    tier: str = "phoenix_buy",
+    classification: Optional[str] = None,
+    signal_date: Optional[str] = None,
+    runs_dir: Optional[Path] = None,
+    limit: int = 500,
+) -> Dict[str, Any]:
+    """
+    Per-ticker rows behind one confusion-matrix tier — answers "which stocks
+    are TP/FP/FN/TN here" for the aggregate numbers signal_track_record()
+    reports. Same tier predicates and immature-run skip as that function, so
+    counts always reconcile with the summary card.
+
+    classification: None for all four buckets, or "tp"|"fp"|"fn"|"tn" to
+    filter to one. signal_date: None scans the whole lake, or pass one date
+    to scope to a single run.
+    """
+    from datetime import timedelta
+
+    if tier not in _VALID_TIERS:
+        return {"ok": False, "error": f"Unknown tier '{tier}'. Use one of {list(_VALID_TIERS)}."}
+    if classification is not None and classification not in ("tp", "fp", "fn", "tn"):
+        return {"ok": False, "error": "classification must be one of tp, fp, fn, tn"}
+
+    runs_dir = runs_dir or BACKTEST_LAKE_RUNS_DIR
+    predicate = _tier_predicates()[tier]
+    rows_out: List[Dict[str, Any]] = []
+    skipped_immature = 0
+    dates_scanned: List[str] = []
+
+    for mp in sorted(runs_dir.glob("unified_master_*/master_pilot.json")):
+        try:
+            doc = json.loads(mp.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        manifest = doc.get("manifest") or {}
+        sig_date = str(manifest.get("signal_date") or "")[:10]
+        if not sig_date or (signal_date and sig_date != signal_date):
+            continue
+        try:
+            eval_days = int(manifest.get("eval_days") or 15)
+            if date.fromisoformat(sig_date) + timedelta(days=eval_days) > date.today():
+                skipped_immature += 1
+                continue
+        except ValueError:
+            continue
+
+        dates_scanned.append(sig_date)
+        for ticker, r in (doc.get("tickers") or {}).items():
+            if not isinstance(r, dict) or r.get("error") or r.get("target_hit") is None:
+                continue
+            hit = bool(r.get("target_hit"))
+            positive = bool(predicate(r))
+            label = (
+                "tp" if positive and hit
+                else "fp" if positive and not hit
+                else "fn" if not positive and hit
+                else "tn"
+            )
+            if classification and label != classification:
+                continue
+            rows_out.append(
+                {
+                    "signal_date": sig_date,
+                    "ticker": str(ticker).upper(),
+                    "sector": r.get("sector"),
+                    "classification": label,
+                    "phoenix_signal": r.get("phoenix_signal"),
+                    "phoenix_score": r.get("phoenix_score"),
+                    "technical_signal": r.get("technical_signal"),
+                    "pattern_name": r.get("pattern_name"),
+                    "target_hit": hit,
+                    "entry_price": r.get("entry_price"),
+                    "exit_price": r.get("exit_price"),
+                    "target_price": r.get("target_t1") or r.get("backtest_target_price"),
+                    "stop_price": r.get("stop_price"),
+                }
+            )
+
+    total = len(rows_out)
+    rows_out.sort(key=lambda r: (r["signal_date"], r["ticker"]))
+    truncated = total > limit
+    return {
+        "ok": True,
+        "tier": tier,
+        "classification": classification,
+        "signal_date_filter": signal_date,
+        "dates_scanned": len(dates_scanned),
+        "runs_skipped_immature": skipped_immature,
+        "total_rows": total,
+        "truncated": truncated,
+        "rows": rows_out[:limit],
     }
 
 

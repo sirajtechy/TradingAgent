@@ -87,32 +87,103 @@ def maybe_upgrade_phoenix(
     if raw_signal != "AVOID" or hard_pass:
         return result
 
-    if snapshot is None or spy_snapshot is None:
+    if snapshot is None:
         return result
 
-    regime = detect_recovery_regime(spy_snapshot)
-    result["recovery_regime"] = regime
-    if not regime.get("is_recovery"):
-        return result
+    # Pathway 1 — post-correction recovery regime (needs SPY context).
+    if spy_snapshot is not None:
+        regime = detect_recovery_regime(spy_snapshot)
+        result["recovery_regime"] = regime
+        if regime.get("is_recovery"):
+            reclaim = _evaluate_reclaim_gate(snapshot)
+            result["recovery_reclaim"] = reclaim
+            if reclaim.get("passes"):
+                result["signal"] = "WATCH"
+                result["phoenix_entry_mode"] = "recovery_upgrade"
+                result["hard_filter_reason"] = (
+                    f"Standard trend gate failed ({result.get('hard_filter_reason') or 'see filters'}) "
+                    "but reclaim gate passed in post-correction recovery regime."
+                )
+                warnings = list(result.get("warnings") or [])
+                warnings.append(
+                    "Phoenix upgraded AVOID → WATCH via recovery pathway (Stage 1 → 2 transition). "
+                    "Position size tighter than standard-trend setups."
+                )
+                result["warnings"] = warnings
+                return result
 
-    reclaim = _evaluate_reclaim_gate(snapshot)
-    result["recovery_reclaim"] = reclaim
-    if not reclaim.get("passes"):
-        return result
-
-    result["signal"] = "WATCH"
-    result["phoenix_entry_mode"] = "recovery_upgrade"
-    result["hard_filter_reason"] = (
-        f"Standard trend gate failed ({result.get('hard_filter_reason') or 'see filters'}) "
-        "but reclaim gate passed in post-correction recovery regime."
-    )
-    warnings = list(result.get("warnings") or [])
-    warnings.append(
-        "Phoenix upgraded AVOID → WATCH via recovery pathway (Stage 1 → 2 transition). "
-        "Position size tighter than standard-trend setups."
-    )
-    result["warnings"] = warnings
+    # Pathway 2 — borderline 200DMA reclaim. A stock marginally (< 3%) below
+    # its 200DMA with an otherwise-healthy intermediate trend is the classic
+    # "borderline kill" (audit examples: TEAM 1.7% below → +10.9%, CRM). We
+    # surface these as WATCH — never BUY — instead of weakening the hard
+    # filter globally, which would open the bear-market door the 200DMA gate
+    # exists to keep shut.
+    borderline = _evaluate_borderline_reclaim(snapshot)
+    result["borderline_reclaim"] = borderline
+    if borderline.get("passes"):
+        result["signal"] = "WATCH"
+        result["phoenix_entry_mode"] = "borderline_reclaim"
+        result["hard_filter_reason"] = (
+            f"Standard trend gate failed ({result.get('hard_filter_reason') or 'see filters'}) "
+            "but price is within 3% of SMA200 with intact intermediate trend."
+        )
+        warnings = list(result.get("warnings") or [])
+        warnings.append(
+            "Phoenix upgraded AVOID → WATCH via borderline-200DMA reclaim. "
+            "Not a trend-confirmed setup — needs price to retake SMA200."
+        )
+        result["warnings"] = warnings
     return result
+
+
+_BORDERLINE_200DMA_TOLERANCE = 0.03
+
+
+def _evaluate_borderline_reclaim(snapshot: PhoenixSnapshot) -> Dict[str, Any]:
+    """
+    WATCH-capped tolerance band for near-200DMA names. All must hold:
+      - price below SMA200 but by less than 3%
+      - price >= 1.30x 52-week low (the second hard filter still applies)
+      - price above SMA50 (intermediate trend intact)
+      - SMA20 rising (short-term momentum turning up)
+    """
+    smas = snapshot.smas
+    price = snapshot.as_of_price
+    checks: List[Tuple[str, bool, str]] = []
+
+    sma200 = smas.sma200
+    if sma200 is None or sma200 <= 0 or price <= 0:
+        return {"passes": False, "reason": "insufficient_data", "checks": []}
+
+    gap = (price - sma200) / sma200
+    near_200 = -_BORDERLINE_200DMA_TOLERANCE <= gap < 0
+    checks.append((
+        "within_3pct_below_sma200",
+        near_200,
+        f"price {gap * 100:+.1f}% vs SMA200 (need > -3% and < 0%)",
+    ))
+
+    low_52w = snapshot.low_52w
+    above_low = low_52w > 0 and price >= 1.30 * low_52w
+    checks.append(("above_52w_low_30pct", above_low, f"52w low ${low_52w:.2f}"))
+
+    sma50 = smas.sma50
+    above_50 = sma50 is not None and price > sma50
+    checks.append(("price_above_sma50", above_50, f"SMA50 {sma50}"))
+
+    sma20_rising = (
+        smas.sma20 is not None
+        and smas.sma20_prior is not None
+        and smas.sma20 > smas.sma20_prior
+    )
+    checks.append(("sma20_rising", sma20_rising, f"SMA20 {smas.sma20} vs prior {smas.sma20_prior}"))
+
+    passes = all(ok for _, ok, _ in checks)
+    return {
+        "passes": passes,
+        "reason": "ok" if passes else "criteria_unmet",
+        "checks": [{"name": n, "passed": ok, "detail": d} for n, ok, d in checks],
+    }
 
 
 def _evaluate_reclaim_gate(snapshot: PhoenixSnapshot) -> Dict[str, Any]:

@@ -552,6 +552,7 @@ def cmd_desk(args: argparse.Namespace) -> int:
         build_backtest_lake_summary,
         build_candidates,
         build_desk_day,
+        build_lake_tier_breakdown,
         build_market_health,
     )
     from pipelines.desk_planner import build_journal_scorecard, build_positions_board, compute_trade_plan
@@ -565,6 +566,21 @@ def cmd_desk(args: argparse.Namespace) -> int:
         payload = build_backtest_lake_summary()
         print(json.dumps(payload, indent=2))
         return 0
+    if args.desk_cmd == "sweep":
+        from pipelines.lake_sweep import write_sweep
+
+        payload = write_sweep()
+        print(json.dumps(payload, indent=2))
+        return 0
+    if args.desk_cmd == "lake-tickers":
+        payload = build_lake_tier_breakdown(
+            tier=args.tier,
+            classification=args.classification,
+            signal_date=args.date,
+            limit=args.limit,
+        )
+        print(json.dumps(payload, indent=2))
+        return 0 if payload.get("ok", True) else 1
     if args.desk_cmd == "candidates":
         payload = build_candidates(args.date, trade_focus=not args.all_watch)
         print(json.dumps(payload, indent=2))
@@ -1015,7 +1031,15 @@ def build_parser() -> argparse.ArgumentParser:
     pdh.add_argument("--date", default=None, metavar="YYYY-MM-DD", help="As-of date (default today)")
     pdh.set_defaults(func=cmd_desk)
     pdbl = pdesk_sub.add_parser("backtest-lake", help="Write confusion matrix + precision/recall/F1 from data/backtest_lake/runs/")
+    pdsw = pdesk_sub.add_parser("sweep", help="Threshold sweep + expectancy over the lake (2024-calibrate / 2025-validate)")
+    pdsw.set_defaults(func=cmd_desk)
     pdbl.set_defaults(func=cmd_desk)
+    pdlt = pdesk_sub.add_parser("lake-tickers", help="Per-ticker rows behind one confusion-matrix tier (which stocks are TP/FP/FN/TN)")
+    pdlt.add_argument("--tier", default="phoenix_buy", choices=["phoenix_buy", "phoenix_buy_watch", "technical_bullish"])
+    pdlt.add_argument("--classification", default=None, choices=["tp", "fp", "fn", "tn"], help="Filter to one bucket (default: all)")
+    pdlt.add_argument("--date", default=None, metavar="YYYY-MM-DD", help="Scope to one lake run (default: whole lake)")
+    pdlt.add_argument("--limit", type=int, default=500)
+    pdlt.set_defaults(func=cmd_desk)
     pdc = pdesk_sub.add_parser("candidates", help="Write data/output/desk/candidates_<date>.json from master_pilot")
     pdc.add_argument("--date", default=None, metavar="YYYY-MM-DD", help="Signal date (default today)")
     pdc.add_argument("--all-watch", action="store_true", help="Include low-score WATCH names")
@@ -1096,6 +1120,12 @@ def _apply_default_dates(args: argparse.Namespace) -> None:
         return
     if getattr(args, "command", None) == "daily":
         args.date = date.today().isoformat()
+    elif getattr(args, "command", None) == "desk":
+        # Every desk subcommand already defaults None correctly itself:
+        # health/build -> today(), lake-tickers -> "scan the whole lake"
+        # (None has real meaning there, not "missing"). Forcing yesterday
+        # here silently broke both.
+        return
     else:
         args.date = getattr(args, "global_date", None) or _default_yesterday()
 

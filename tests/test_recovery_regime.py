@@ -194,3 +194,86 @@ def test_recovery_upgrade_requires_both_regime_and_reclaim():
     assert result["phoenix_entry_mode"] == "standard"
     assert result["recovery_regime"]["is_recovery"] is True
     assert result["recovery_reclaim"]["passes"] is False
+
+
+# ── Borderline 200DMA reclaim pathway (2026-07-14) ─────────────────────────
+
+
+def _borderline_snapshot(
+    *,
+    gap_pct: float = -1.5,
+    above_sma50: bool = True,
+    sma20_rising: bool = True,
+) -> PhoenixSnapshot:
+    """Price sits gap_pct% away from SMA200; other checks tunable."""
+    closes = _steady_uptrend_closes(260)
+    bars = _bars(closes)
+    last = bars[-1]
+    price = last.close
+    sma200 = price / (1 + gap_pct / 100.0)
+    sma50 = price * (0.97 if above_sma50 else 1.02)
+    sma20 = price * 0.99
+    sma20_prior = sma20 * (0.995 if sma20_rising else 1.005)
+    return PhoenixSnapshot(
+        request=PhoenixRequest(ticker="TEST", as_of_date=last.bar_date),
+        bars=bars,
+        smas=SMABundle(
+            sma10=price, sma20=sma20, sma50=sma50, sma200=sma200,
+            sma40w=sma200,
+            sma10_prior=price, sma20_prior=sma20_prior,
+            sma50_prior=sma50, sma200_prior=sma200,
+        ),
+        vol_avg_20=1_000_000,
+        high_52w=max(b.high for b in bars),
+        low_52w=price * 0.60,  # 66% above 52w low — second hard filter passes
+        as_of_price=price,
+        as_of_price_date=last.bar_date,
+    )
+
+
+def _px_avoid_hard_fail() -> dict:
+    return {
+        "signal": "AVOID",
+        "hard_filter_passed": False,
+        "hard_filter_reason": "Price below 200-day SMA",
+        "warnings": [],
+    }
+
+
+def test_borderline_reclaim_upgrades_near_200dma_to_watch():
+    snap = _borderline_snapshot(gap_pct=-1.5)
+    spy = _snapshot(_steady_uptrend_closes())  # steady tape — recovery regime silent
+    result = maybe_upgrade_phoenix(_px_avoid_hard_fail(), snap, spy)
+    assert result["signal"] == "WATCH"
+    assert result["phoenix_entry_mode"] == "borderline_reclaim"
+
+
+def test_borderline_reclaim_never_upgrades_beyond_watch():
+    snap = _borderline_snapshot(gap_pct=-1.5)
+    result = maybe_upgrade_phoenix(_px_avoid_hard_fail(), snap, None)
+    assert result["signal"] == "WATCH"  # works without SPY context too
+
+
+def test_borderline_reclaim_rejects_deep_below_200dma():
+    snap = _borderline_snapshot(gap_pct=-7.9)  # CRM-style deep miss stays AVOID
+    result = maybe_upgrade_phoenix(_px_avoid_hard_fail(), snap, None)
+    assert result["signal"] == "AVOID"
+    assert result["borderline_reclaim"]["passes"] is False
+
+
+def test_borderline_reclaim_requires_intermediate_trend():
+    snap = _borderline_snapshot(gap_pct=-1.5, above_sma50=False)
+    result = maybe_upgrade_phoenix(_px_avoid_hard_fail(), snap, None)
+    assert result["signal"] == "AVOID"
+
+
+def test_borderline_reclaim_requires_sma20_rising():
+    snap = _borderline_snapshot(gap_pct=-1.5, sma20_rising=False)
+    result = maybe_upgrade_phoenix(_px_avoid_hard_fail(), snap, None)
+    assert result["signal"] == "AVOID"
+
+
+def test_borderline_reclaim_ignores_stocks_above_200dma():
+    snap = _borderline_snapshot(gap_pct=2.0)  # above the MA — not this pathway's case
+    result = maybe_upgrade_phoenix(_px_avoid_hard_fail(), snap, None)
+    assert result["signal"] == "AVOID"

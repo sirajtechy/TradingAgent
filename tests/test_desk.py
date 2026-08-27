@@ -39,10 +39,14 @@ def test_signal_track_record_full_confusion_matrix(tmp_path):
     doc = {
         "manifest": {"signal_date": sig_date, "eval_days": 15},
         "tickers": {
-            "AAA": {"phoenix_signal": "BUY", "technical_signal": "bullish", "target_hit": True},
-            "BBB": {"phoenix_signal": "BUY", "technical_signal": "bullish", "target_hit": False},
-            "CCC": {"phoenix_signal": "AVOID", "technical_signal": "neutral", "target_hit": True},
-            "DDD": {"phoenix_signal": "AVOID", "technical_signal": "neutral", "target_hit": False},
+            # phoenix_buy/phoenix_buy_watch are derived from phoenix_score
+            # against live PhoenixSettings thresholds, not the frozen
+            # phoenix_signal string — score 80 is BUY under any threshold
+            # tried so far (65/70), score 20 is AVOID under any of them.
+            "AAA": {"phoenix_score": 80, "technical_signal": "bullish", "target_hit": True},
+            "BBB": {"phoenix_score": 80, "technical_signal": "bullish", "target_hit": False},
+            "CCC": {"phoenix_score": 20, "technical_signal": "neutral", "target_hit": True},
+            "DDD": {"phoenix_score": 20, "technical_signal": "neutral", "target_hit": False},
         },
     }
     (run_dir / "master_pilot.json").write_text(json.dumps(doc), encoding="utf-8")
@@ -72,7 +76,7 @@ def test_signal_track_record_skips_immature_runs(tmp_path):
     run_dir.mkdir()
     doc = {
         "manifest": {"signal_date": sig_date, "eval_days": 15},
-        "tickers": {"AAA": {"phoenix_signal": "BUY", "target_hit": True}},
+        "tickers": {"AAA": {"phoenix_score": 80, "target_hit": True}},
     }
     (run_dir / "master_pilot.json").write_text(json.dumps(doc), encoding="utf-8")
 

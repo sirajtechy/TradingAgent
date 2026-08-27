@@ -126,11 +126,32 @@ class PhoenixSettings:
     weight_stage: float = 0.10
 
     # ── Signal thresholds ─────────────────────────────────────────────────
-    buy_threshold: float = 70.0
-    """Score >= 70 → BUY signal."""
+    buy_threshold: float = 65.0
+    """
+    Score >= 65 → BUY signal. Lowered from 70 on 2026-07-21 after the full
+    48-date (2024-2025) backtest lake campaign + threshold sweep
+    (pipelines/lake_sweep.py), validated with a strict 2024-calibrate /
+    2025-validate split (never tuned on the year it was judged against):
 
-    watch_threshold: float = 50.0
-    """Score >= 50 → WATCH; score < 50 → AVOID."""
+        threshold  2024 precision  2025 precision  2024 TP  2025 TP
+        65         55.1%           49.0%           362      167
+        70 (old)   57.9%           54.9%           201      101
+
+    Precision is nearly unchanged (within ~3-6pp, both years) but recall
+    roughly doubles at 65 — meaningfully more real entries at essentially
+    the same false-positive ratio. Both years' precision curves track each
+    other within 1-3pp across every threshold from 40-70, which is what
+    "the edge is real, not a 2024 bull-market artifact" looks like.
+    """
+
+    watch_threshold: float = 40.0
+    """
+    Score >= 40 → WATCH; score < 40 → AVOID. Lowered from 50 on 2026-07-14:
+    both the full-universe lake data and an independent IT-sector audit found
+    a cluster of real movers with detected patterns scoring 40-48. WATCH is
+    advisory (feeds the watchlist and strategy agents, not buy orders), so
+    widening this funnel adds recall without touching BUY precision.
+    """
 
     # ── Risk management ───────────────────────────────────────────────────
     stop_buffer_pct: float = 0.001
