@@ -145,8 +145,15 @@ export default function ResearchPnlPage() {
       .then(async (r) => {
         const d = (await r.json()) as Report;
         if (cancelled) return;
-        setAvailable(d.available ?? []);
-        if (!r.ok || !d.ok) throw new Error(d.error || "Failed to load");
+        const avail = d.available ?? [];
+        setAvailable(avail);
+        if (!r.ok || !d.ok) {
+          if (file && !avail.includes(file)) {
+            setFile("");
+            return;
+          }
+          throw new Error(d.error || "Failed to load");
+        }
         setDoc(d);
         setErr(null);
       })
@@ -222,7 +229,7 @@ export default function ResearchPnlPage() {
             </p>
           </div>
           <div className="flex gap-2 items-center">
-            {available.length > 1 && (
+            {(available.length > 1 || file) && (
               <select
                 value={file}
                 onChange={(e) => selectFile(e.target.value)}
