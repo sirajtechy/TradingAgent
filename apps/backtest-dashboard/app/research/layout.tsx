@@ -12,6 +12,7 @@ import {
   ShieldCheck,
   ShoppingCart,
   Table2,
+  TrendingUp,
   Zap,
 } from "lucide-react";
 
@@ -34,6 +35,7 @@ const NAV = [
     color: "text-emerald-400",
   },
   { href: "/research/signals", label: "Signals export", icon: Crosshair, color: "text-emerald-400" },
+  { href: "/research/pnl", label: "P&L simulation", icon: TrendingUp, color: "text-rose-400" },
   { href: "/research/portfolio", label: "Portfolio", icon: BarChart3, color: "text-teal-400" },
   { href: "/research/runs", label: "Trading runs", icon: Layers, color: "text-amber-400" },
 ];

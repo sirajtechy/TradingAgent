@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import {
   ArrowLeft,
   ArrowDown,
@@ -340,6 +340,14 @@ function PctCell({ v }: { v: number | null | undefined }) {
 }
 
 export default function PhoenixWatchBuyPage() {
+  return (
+    <Suspense fallback={<div className="py-16 text-center text-[var(--text-dim)]">Loading…</div>}>
+      <PhoenixWatchBuyContent />
+    </Suspense>
+  );
+}
+
+function PhoenixWatchBuyContent() {
   const searchParams = useSearchParams();
   const winnersFromUrl = searchParams.get("winners") === "1";
 
