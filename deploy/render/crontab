@@ -1,0 +1,7 @@
+# supercronic schedule (UTC). Runs inside the web-service container so outputs land on the
+# same persistent disk the dashboard reads. Enabled by MTS_SCHEDULE=1.
+#
+# 22:30 UTC Mon-Fri = 18:30 ET (after the US close): unified backtest + BUY excel + notify.
+30 22 * * 1-5  cd /app && ./bin/mts daily --no-telegram >> data/output/logs/cron-daily.log 2>&1
+# 23:15 UTC Mon-Fri: replay the trailing 60 days of BUY signals through the trade simulator.
+15 23 * * 1-5  cd /app && ./bin/mts pnl --lookback-days 60 >> data/output/logs/cron-pnl.log 2>&1

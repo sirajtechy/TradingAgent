@@ -21,6 +21,7 @@ Run from repo root. Python: `.venv/bin/python` or `source .venv/bin/activate`.
 | `./bin/mts daily --date YYYY-MM-DD` | Daily pipeline (unified + excel + notify) |
 | `./bin/mts export --from YYYY-MM-DD --to YYYY-MM-DD` | Reconcile BUY+WATCH → Excel + JSON |
 | `./bin/mts export` | Default: last 14 days through yesterday, BUY+WATCH, includes archive |
+| `./bin/mts pnl --from YYYY-MM-DD --to YYYY-MM-DD` | Simulate BUY signals as trades (stop/target/time, slippage) → expectancy JSON + `/research/pnl` |
 
 Export outputs:
 - `data/output/trading_runs/phoenix_signals_reconciled.xlsx` (BUY, WATCH, All_Signals, Sources, Reconciliation_Log)

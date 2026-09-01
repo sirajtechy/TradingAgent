@@ -240,19 +240,19 @@ export function findLatestVerifyReport(root: string): { path: string; rel: strin
 export function findLatestMasterPilot(root: string): { path: string; rel: string } | null {
   const runs = path.join(root, "data", "output", "trading_runs");
   if (!fs.existsSync(runs)) return null;
-  let best: { path: string; rel: string; mtime: number } | null = null;
+  const found: { path: string; rel: string; mtime: number }[] = [];
   function walk(dir: string, prefix: string) {
     for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
       const full = path.join(dir, ent.name);
       const rel = prefix ? `${prefix}/${ent.name}` : ent.name;
       if (ent.isDirectory()) walk(full, rel);
       else if (ent.name === "master_pilot.json") {
-        const mtime = fs.statSync(full).mtimeMs;
-        if (!best || mtime > best.mtime) best = { path: full, rel, mtime };
+        found.push({ path: full, rel, mtime: fs.statSync(full).mtimeMs });
       }
     }
   }
   walk(runs, "");
-  if (!best) return null;
-  return { path: best.path, rel: best.rel };
+  if (!found.length) return null;
+  found.sort((a, b) => b.mtime - a.mtime);
+  return { path: found[0].path, rel: found[0].rel };
 }

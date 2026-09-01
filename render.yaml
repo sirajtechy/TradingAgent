@@ -1,0 +1,44 @@
+# Render Blueprint — MyTradingSpace Research Lab
+# Docs: deploy/render/README.md    Apply: Render dashboard → Blueprints → New Blueprint Instance → this repo
+#
+# One Docker web service hosts the Next.js Research Lab AND (with MTS_SCHEDULE=1) the Python
+# pipelines on an in-container schedule, so generated artifacts under data/output/ sit on a single
+# persistent disk the dashboard can read. (Render disks attach to exactly one service, which rules
+# out a separate Cron Job writing files the web service reads.)
+services:
+  - type: web
+    name: mytradingspace-research-lab
+    runtime: docker
+    plan: starter            # 512 MB is enough for the dashboard; bump to standard if `mts daily` OOMs
+    region: oregon
+    dockerfilePath: deploy/render/Dockerfile
+    dockerContext: .
+    healthCheckPath: /research
+    autoDeploy: true
+    disk:
+      name: mts-output
+      mountPath: /app/data/output
+      sizeGB: 5
+    envVars:
+      - key: PORT
+        value: "3055"
+      - key: MTS_SCHEDULE
+        value: "1"
+      - key: NODE_ENV
+        value: production
+      - key: TZ
+        value: UTC
+      - key: POLYGON_API_KEY
+        sync: false          # set in Render dashboard (never commit)
+      - key: FRED_API_KEY
+        sync: false
+      - key: FMP_API_KEY
+        sync: false
+      - key: FINNHUB_API_KEY
+        sync: false
+      - key: SEC_EDGAR_USER_AGENT
+        sync: false
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_CHAT_ID
+        sync: false

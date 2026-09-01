@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added — Trade simulation & expectancy (`./bin/mts pnl`, `/research/pnl`)
+
+- **`core/evaluation/trade_sim.py`** — deterministic long-trade simulator over Polygon daily bars: next-open (or signal-close) entry with adverse slippage, Phoenix stop / T1 exits with gap-through fills at the open, configurable same-bar priority (default **stop-first**), calendar time exit, commissions, return %, **R-multiple**, MAE/MFE. No lookahead: only bars strictly after `signal_date` are used; missing data yields `exit_reason=no_data` instead of a fabricated trade.
+- **`core/evaluation/expectancy.py`** — aggregate report: win rate, avg win/loss, payoff, expectancy (% and R), profit factor, streaks, fixed-fractional equity curve + max drawdown, breakdowns by exit reason / sector / Phoenix score bucket / chase risk / signal date / stop source, and a guarded verdict (`edge_candidate` needs ≥30 trades, ≥0.15R, PF ≥1.25).
+- **`pipelines/trade_sim.py`** + **`./bin/mts pnl`** — reuses `core.io.export.reconcile_signals` to gather BUY rows across `master_pilot.json` runs (single date, range, multi-run aggregate), skips signals whose hold window has not elapsed, writes `data/output/trading_runs/pnl/trade_outcomes_*.json` + `latest.json`.
+- **Research Lab `/research/pnl`** + `GET /api/research/pnl[?file=]` — read-only verdict banner, KPI cards, equity curve, breakdown tables. `core.io.export` rows now carry `chase_risk`.
+- **Tests** — `tests/test_trade_sim.py`, `tests/test_trade_sim_pipeline.py` (synthetic bars, offline).
+
 ### Added — Planned specs & backtest design (docs only)
 
 - **`docs/planned-atr-sma50-exit-ladder.md`** — DEFERRED production exit rules: `(Close-SMA50)/ATR(14)`, trim at 7 ATR (~65%), scale-out ladder, liquidity tiers, gap/pin clean filters; fit to Phoenix, 4 strategies, portfolio, Research Lab.

@@ -145,6 +145,7 @@ def _flatten_rows(
                 "target_hit_date": row.get("target_hit_date"),
                 "signal_correct": row.get("signal_correct"),
                 "pattern_name": row.get("pattern_name"),
+                "chase_risk": row.get("chase_risk"),
             }
         )
     return rows

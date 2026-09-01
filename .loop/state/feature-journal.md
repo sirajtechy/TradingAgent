@@ -69,4 +69,7 @@ Triage complete: 0 candidate(s). Top: none.
 Triage complete: 0 candidate(s). Top: none.
 ## 2026-06-13 13:30 UTC
 Triage complete: 0 candidate(s). Top: none.
-
+## 2026-09-01 — Trade simulation & expectancy layer (Devin, branch devin/*-trade-sim-expectancy)
+Added `core/evaluation/trade_sim.py` + `expectancy.py`, `pipelines/trade_sim.py`, `./bin/mts pnl`, Research Lab `/research/pnl`.
+Closes the "target-hit ≠ profit" gap: Phoenix BUY signals replayed with stop/T1/time exits, slippage, gaps, stop-first same-bar rule → expectancy R, PF, equity curve, drawdown, verdict gate (n≥30, ≥0.15R, PF≥1.25).
+No Phoenix/fusion weight or hard-filter changes; no broker writes. Tests: tests/test_trade_sim*.py (29 offline).

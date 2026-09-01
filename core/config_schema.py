@@ -16,6 +16,7 @@ KNOWN_ENV_KEYS: FrozenSet[str] = frozenset({
     "POLYGON_API_KEY",
     "FMP_API_KEY",
     "FRED_API_KEY",
+    "FINNHUB_API_KEY",
     "OPENAI_API_KEY",
     "MACRO_DATA_SOURCE",
     "NEWS_DATA_SOURCE",
@@ -30,6 +31,8 @@ KNOWN_ENV_KEYS: FrozenSet[str] = frozenset({
     "SEC_EDGAR_USER_AGENT",
     "MYTRADING_PYTHON",
 })
+
+ENUM_ENV_VARS: Dict[str, FrozenSet[str]] = {
     "MACRO_DATA_SOURCE": frozenset({"auto", "fred", "yfinance"}),
     "NEWS_DATA_SOURCE": frozenset({"auto", "fmp", "yfinance"}),
     "INSIDER_DATA_SOURCE": frozenset({"auto", "edgar", "fmp", "yfinance"}),

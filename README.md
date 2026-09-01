@@ -44,6 +44,7 @@ set -a && source .env && set +a
 
 ./bin/mts daily                 # unified backtest + BUY excel + notify
 ./bin/mts export                # reconciled BUY/WATCH → Excel + JSON
+./bin/mts pnl                   # simulate stop/target/time exits → expectancy report
 ./bin/mts dashboard -b          # Research Lab (background)
 ./bin/mts stop                  # when done
 ```
@@ -70,6 +71,7 @@ Next.js app: `apps/backtest-dashboard/` · default port **3055**
 | `/research/portfolio` | Momentum allocation book + backtest KPIs |
 | `/research/runs` | Browse all backtest run bundles |
 | `/research/signals` | Reconciled BUY/WATCH export |
+| `/research/pnl` | **Trade simulation P&L** — expectancy, profit factor, equity curve, breakdowns (read-only) |
 | `/research/scans` | Phoenix sector scans |
 
 ### Deep Analyze UI
@@ -98,6 +100,27 @@ Cached JSON lives at `data/output/research/<date>/<TICKER>_analyze.json`. Re-run
 | `./bin/mts lab unified --date YYYY-MM-DD` | Unified backtest + start dashboard |
 | `./bin/mts daily` | Daily pipeline (unified + BUY excel + notify) |
 | `./bin/mts export --from YYYY-MM-DD --to YYYY-MM-DD` | Reconcile BUY/WATCH signals |
+| `./bin/mts pnl --from YYYY-MM-DD --to YYYY-MM-DD` | Replay Phoenix BUY signals as trades (stop/target/time, slippage) → expectancy report |
+
+### Trade simulation (`pnl`)
+
+Answers *"do the signals make money after execution?"* — not just *"did the target print?"*.
+Each reconciled BUY row becomes one long trade: fill at next session's open (+slippage), exit at
+Phoenix stop / T1 target (gaps fill at the open; same-bar ambiguity resolves **stop-first**) or a
+time exit at the hold deadline. Output: win rate, avg win/loss, **expectancy (% and R)**, profit
+factor, MAE/MFE, streaks, fixed-fractional equity curve + max drawdown, and slices by exit reason /
+Phoenix score / chase risk / sector / stop source. The verdict is `edge_candidate` only with ≥30 filled
+trades, ≥0.15R expectancy and profit factor ≥1.25 — otherwise `insufficient_sample` or
+`no_edge_at_these_assumptions`. Advisory only: nothing here places orders.
+
+```bash
+./bin/mts pnl --from 2026-05-01 --to 2026-06-30              # BUY signals, 10 bps slippage, 15-day hold
+./bin/mts pnl --date 2026-06-24 --signals BUY,WATCH --json   # one run, full JSON
+./bin/mts pnl --slippage-bps 25 --commission-pct 0.05 --same-bar target --hold-days 20
+```
+
+Writes `data/output/trading_runs/pnl/trade_outcomes_<signals>_<from>_<to>.json` (+ `latest.json`) →
+dashboard `/research/pnl`. Signals whose hold window hasn't elapsed are skipped unless `--include-immature`.
 
 ### Analyze & intelligence
 

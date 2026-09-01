@@ -403,6 +403,54 @@ def cmd_export(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_pnl(args: argparse.Namespace) -> int:
+    from core.evaluation.trade_sim import ExecutionAssumptions
+    from pipelines.trade_sim import run_trade_sim
+
+    if args.date:
+        d0 = d1 = date.fromisoformat(args.date)
+    else:
+        d1 = date.fromisoformat(args.date_to) if args.date_to else date.fromisoformat(_default_yesterday())
+        d0 = (
+            date.fromisoformat(args.date_from)
+            if args.date_from
+            else (d1 - timedelta(days=int(args.lookback_days)))
+        )
+    sigs = [s.strip() for s in args.signals.split(",") if s.strip()]
+    assumptions = ExecutionAssumptions(
+        slippage_bps=float(args.slippage_bps),
+        commission_pct=float(args.commission_pct),
+        entry_mode=args.entry,
+        same_bar_priority=args.same_bar,
+        max_holding_days=int(args.hold_days),
+        default_stop_pct=float(args.default_stop_pct),
+        default_target_pct=float(args.default_target_pct),
+    )
+    try:
+        result = run_trade_sim(
+            date_from=d0,
+            date_to=d1,
+            signals=sigs,
+            assumptions=assumptions,
+            risk_per_trade_pct=float(args.risk_pct),
+            include_archive=not args.no_archive,
+            include_immature=args.include_immature,
+            workers=int(args.workers),
+            write=not args.no_write,
+        )
+    except RuntimeError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
+    if args.json:
+        print(json.dumps(result.report, indent=2, default=str))
+    else:
+        print(result.text)
+    if result.output_path is not None:
+        print(f"\nJSON → {result.output_path.relative_to(ROOT)}")
+        print("Dashboard → http://localhost:3055/research/pnl")
+    return 0
+
+
 def cmd_agent(args: argparse.Namespace) -> int:
     from agents._registry import analyze_and_envelope
 
@@ -791,6 +839,30 @@ def build_parser() -> argparse.ArgumentParser:
     )
     pe.set_defaults(func=cmd_export)
 
+    pp = sub.add_parser(
+        "pnl",
+        help="Simulate stop/target/time exits on Phoenix signals → expectancy report (read-only, no orders)",
+    )
+    pp.add_argument("--date", default=None, metavar="YYYY-MM-DD", help="Single signal date")
+    pp.add_argument("--from", dest="date_from", default=None, metavar="YYYY-MM-DD")
+    pp.add_argument("--to", dest="date_to", default=None, metavar="YYYY-MM-DD")
+    pp.add_argument("--lookback-days", type=int, default=90, help="When --from omitted (default 90)")
+    pp.add_argument("--signals", default="BUY", help="Comma-separated Phoenix signals, e.g. BUY or BUY,WATCH")
+    pp.add_argument("--slippage-bps", type=float, default=10.0, help="Per-side slippage in bps (default 10)")
+    pp.add_argument("--commission-pct", type=float, default=0.0, help="Per-side commission %% (default 0)")
+    pp.add_argument("--entry", choices=["next_open", "signal_close"], default="next_open")
+    pp.add_argument("--same-bar", choices=["stop", "target"], default="stop", help="Ambiguous bar priority")
+    pp.add_argument("--hold-days", type=int, default=15, help="Max calendar days held before time exit (default 15)")
+    pp.add_argument("--default-stop-pct", type=float, default=7.0, help="Stop when Phoenix stop missing")
+    pp.add_argument("--default-target-pct", type=float, default=5.0, help="Target when Phoenix T1 missing")
+    pp.add_argument("--risk-pct", type=float, default=1.0, help="Equity risked per trade for the curve")
+    pp.add_argument("--workers", type=int, default=8)
+    pp.add_argument("--no-archive", action="store_true", help="Only scan data/output/trading_runs")
+    pp.add_argument("--include-immature", action="store_true", help="Include signals still inside the hold window")
+    pp.add_argument("--no-write", action="store_true", help="Do not write trade_outcomes JSON")
+    pp.add_argument("--json", action="store_true", help="Print the full report JSON instead of text")
+    pp.set_defaults(func=cmd_pnl)
+
     pl = sub.add_parser("lab", help="Backtest + dashboard together")
     pl.add_argument("mode", choices=["sector", "unified"])
     pl.add_argument("--sector", default=None, help="Required for lab sector")
@@ -853,6 +925,8 @@ def _apply_default_dates(args: argparse.Namespace) -> None:
     if not hasattr(args, "date"):
         return
     if args.date is not None:
+        return
+    if getattr(args, "command", None) == "pnl":
         return
     if getattr(args, "command", None) == "daily":
         args.date = date.today().isoformat()
